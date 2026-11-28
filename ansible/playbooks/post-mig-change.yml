@@ -1,0 +1,7 @@
+---
+# Protected runner entrypoint after initial MIG creation or one explicit,
+# operator-controlled instance replacement. This playbook never provisions or
+# replaces GCP infrastructure.
+- ansible.builtin.import_playbook: runtime-configure.yml  # noqa name[play] -- import-only entry
+
+- ansible.builtin.import_playbook: update-primary-endpoint.yml  # noqa name[play] -- import-only entry

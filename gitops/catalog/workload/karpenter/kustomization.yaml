@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - node-class.yaml
+  - node-pool.yaml
+configMapGenerator:
+  - name: karpenter-terraform-interface
+    literals:
+      - nodeServiceAccount=karpenter-node@example-prod.iam.gserviceaccount.com
+      - subnetwork=https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/prod-gke
+      - podRange=prod-gke-pods
+generatorOptions:
+  disableNameSuffixHash: true
+replacements:
+  - source:
+      kind: ConfigMap
+      name: karpenter-terraform-interface
+      fieldPath: data.nodeServiceAccount
+    targets:
+      - select: {kind: GCENodeClass, name: application}
+        fieldPaths: [spec.serviceAccount]
+  - source:
+      kind: ConfigMap
+      name: karpenter-terraform-interface
+      fieldPath: data.subnetwork
+    targets:
+      - select: {kind: GCENodeClass, name: application}
+        fieldPaths: [spec.networkConfig.subnetwork]
+  - source:
+      kind: ConfigMap
+      name: karpenter-terraform-interface
+      fieldPath: data.podRange
+    targets:
+      - select: {kind: GCENodeClass, name: application}
+        fieldPaths: [spec.subnetRangeNames.0]

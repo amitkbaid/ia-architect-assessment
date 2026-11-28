@@ -1,0 +1,3 @@
+---
+image_marker_path: /etc/platform/image-build.json
+content_version: ""  # noqa var-naming[no-role-prefix] -- immutable image handoff field

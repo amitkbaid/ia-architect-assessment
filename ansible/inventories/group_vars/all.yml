@@ -1,0 +1,13 @@
+---
+postgresql_major_version: 16
+postgresql_port: 5432
+postgresql_data_device: /dev/disk/by-id/google-postgres-data
+postgresql_data_mount: /var/lib/postgresql/data
+postgresql_replication_cidrs: []
+postgresql_client_cidrs: []
+postgresql_replication_user: platform_replication
+postgresql_cluster_name: main
+
+# The runner injects POSTGRES_REPLICATION_PASSWORD at execution time. No secret
+# value is stored in inventory, source control, or the baked image.
+postgresql_replication_password_env: POSTGRES_REPLICATION_PASSWORD

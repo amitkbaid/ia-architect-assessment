@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: prod-ring-04-cells, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        revision: main
+        directories: [{path: gitops/environments/prod/rings/ring-04/cells/*}]
+  template:
+    metadata: {name: 'prod-ring-04-{{.path.basename}}'}
+    spec:
+      project: platform
+      source: {repoURL: "https://github.com/example-org/multitenant-gcp-platform.git", targetRevision: main, path: '{{.path.path}}'}
+      destination: {server: "https://kubernetes.default.svc", namespace: argocd}
+      syncPolicy: {automated: {prune: true, selfHeal: true}, syncOptions: [CreateNamespace=true]}

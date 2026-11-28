@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: stage-edge-on-demand, namespace: kcc-edge-stage}
+data: {status: "Stage customer host cohorts are instantiated on demand."}

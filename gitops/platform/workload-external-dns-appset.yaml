@@ -1,0 +1,48 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: workload-private-external-dns, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/role: workload}
+  template:
+    metadata:
+      name: 'private-external-dns-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "0"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://kubernetes-sigs.github.io/external-dns/
+        chart: external-dns
+        targetRevision: 1.15.2
+        helm:
+          releaseName: private-external-dns
+          valuesObject:
+            provider: {name: google}
+            sources: [service]
+            policy: sync
+            registry: txt
+            txtOwnerId: '{{index .metadata.labels "platform.example.com/cluster-id"}}-private'
+            domainFilters:
+              - '{{index .metadata.annotations "platform.example.com/private-dns-suffix"}}'
+            zoneIdFilters:
+              - '{{index .metadata.annotations "platform.example.com/private-dns-zone"}}'
+            extraArgs:
+              - --google-zone-visibility=private
+              - '--google-project={{index .metadata.annotations "platform.example.com/private-dns-project-id"}}'
+            serviceAccount:
+              create: true
+              name: external-dns
+              annotations:
+                iam.gke.io/gcp-service-account: '{{index .metadata.annotations "platform.example.com/external-dns-gsa"}}'
+            nodeSelector: {platform.example.com/capacity-class: application}
+            resources:
+              requests: {cpu: 100m, memory: 128Mi}
+              limits: {cpu: 500m, memory: 256Mi}
+      destination: {server: '{{.server}}', namespace: external-dns}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true]

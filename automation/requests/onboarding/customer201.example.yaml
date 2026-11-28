@@ -1,0 +1,10 @@
+request_id: onboard-customer201-prod
+action: onboarding
+customer_id: customer201
+environment: prod
+project_id: example-prod-service-project
+db_cluster: prod-postgresql
+database: customer201
+owner: customer201_owner
+schemas: [product_a]
+password_secret: customer201-db-password

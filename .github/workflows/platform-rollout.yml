@@ -1,0 +1,424 @@
+name: Automatic platform rollout after merge
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: platform-rollout-main
+  cancel-in-progress: false
+
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    outputs:
+      phase: ${{ steps.changes.outputs.phase }}
+      terraform: ${{ steps.changes.outputs.terraform }}
+      bootstrap: ${{ steps.changes.outputs.bootstrap }}
+      foundation: ${{ steps.changes.outputs.foundation }}
+      image: ${{ steps.changes.outputs.image }}
+      gitops: ${{ steps.changes.outputs.gitops }}
+      database: ${{ steps.changes.outputs.database }}
+      onboarding: ${{ steps.changes.outputs.onboarding }}
+      data_refresh: ${{ steps.changes.outputs.data_refresh }}
+    steps:
+      - name: Check out the merged revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify rollout paths
+        id: changes
+        run: scripts/pipeline/classify-rollout.sh "${{ github.event.before }}" "${{ github.sha }}" >>"${GITHUB_OUTPUT}"
+
+  bootstrap:
+    needs: classify
+    if: needs.classify.outputs.bootstrap == 'true'
+    environment: terraform-bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: {TF_IN_AUTOMATION: "1", TF_INPUT: "0"}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: {terraform_version: 1.13.5, terraform_wrapper: false}
+      - uses: open-policy-agent/setup-opa@34a30e8a924d1b03ce2cf7abe97250bbb1f332b5 # v2.2.0
+        with: {version: 1.9.0}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_BOOTSTRAP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BOOTSTRAP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Apply bootstrap and migrate state
+        run: |
+          cp examples/terraform/bootstrap/terraform.tfvars.example "${RUNNER_TEMP}/bootstrap.tfvars"
+          scripts/pipeline/authenticated-terraform-bootstrap.sh \
+            "${RUNNER_TEMP}/bootstrap.tfvars" "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+            "${{ vars.GCP_PROTECTED_PLAN_URI }}/bootstrap" "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}"
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}/bootstrap.tfvars"
+
+  packer:
+    needs: [classify, bootstrap, foundation]
+    if: >-
+      always() && (needs.classify.outputs.phase == 'full' || needs.classify.outputs.phase == 'infrastructure') && needs.classify.outputs.image == 'true' &&
+      (needs.bootstrap.result == 'success' || needs.bootstrap.result == 'skipped') &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped')
+    environment: packer-image-build
+    runs-on: [self-hosted, linux, packer, vpc-connected]
+    timeout-minutes: 90
+    outputs:
+      image_self_link: ${{ steps.build.outputs.image_self_link }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-packer@1aa358be5cf73883762b302a3a03abd66e75b232 # v3.1.0
+        with: {version: 1.14.2}
+      - run: |
+          python3 -m pip install --disable-pip-version-check -r ansible/requirements.txt
+          ansible-galaxy collection install -r ansible/requirements.yml -p ansible/.collections
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ needs.foundation.outputs.packer_service_account || vars.GCP_PACKER_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Build and publish immutable PostgreSQL image
+        id: build
+        run: |
+          umask 077
+          cp packer/postgresql/example.pkrvars.hcl "${RUNNER_TEMP}/postgresql.pkrvars.hcl"
+          scripts/pipeline/gated-packer-build.sh "${RUNNER_TEMP}/postgresql.pkrvars.hcl" "${{ vars.GCP_PROTECTED_PACKER_MANIFEST_URI }}"
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}/postgresql.pkrvars.hcl"
+
+  foundation:
+    needs: [classify, bootstrap]
+    if: >-
+      always() && needs.classify.outputs.foundation == 'true' &&
+      (needs.bootstrap.result == 'success' || needs.bootstrap.result == 'skipped')
+    environment: terraform-bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      provider: ${{ steps.publish.outputs.provider }}
+      terraform_apply_service_account: ${{ steps.publish.outputs.terraform_apply_service_account }}
+      packer_service_account: ${{ steps.publish.outputs.packer_service_account }}
+      platform_bootstrap_service_account: ${{ steps.publish.outputs.platform_bootstrap_service_account }}
+      ansible_service_account: ${{ steps.publish.outputs.ansible_service_account }}
+    env: {TF_IN_AUTOMATION: "1", TF_INPUT: "0"}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: {terraform_version: 1.13.5, terraform_wrapper: false}
+      - uses: open-policy-agent/setup-opa@34a30e8a924d1b03ce2cf7abe97250bbb1f332b5 # v2.2.0
+        with: {version: 1.9.0}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_BOOTSTRAP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BOOTSTRAP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Apply the selected prerequisite foundation root
+        env:
+          ROLLOUT_PHASE: ${{ needs.classify.outputs.phase }}
+        run: |
+          scripts/pipeline/changed-terraform-roots.sh "${{ github.event.before }}" "${{ github.sha }}" | \
+            grep -E '^(terraform/roots/organization|terraform/roots/networking/shared-vpc|terraform/roots/platform/foundation)$' \
+            >"${RUNNER_TEMP}/foundation-roots" || true
+          while IFS= read -r root; do
+            [[ -n "${root}" ]] || continue
+            tfvars="${RUNNER_TEMP}/$(printf '%s' "${root}" | tr '/' '_').tfvars"
+            cp "examples/terraform/${root#terraform/roots/}/terraform.tfvars.example" "${tfvars}"
+            scripts/pipeline/authenticated-terraform-apply.sh \
+              "${root}" "${tfvars}" "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+              "${{ vars.GCP_PROTECTED_PLAN_URI }}/main-foundation" "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}"
+          done <"${RUNNER_TEMP}/foundation-roots"
+      - name: Publish purpose-scoped identity variables for subsequent merges
+        id: publish
+        if: success() && (needs.classify.outputs.phase == 'platform-foundation' || needs.classify.outputs.phase == 'full')
+        env:
+          GH_TOKEN: ${{ secrets.GH_PLATFORM_ADMIN_TOKEN }}
+        run: |
+          output="${RUNNER_TEMP}/platform-foundation.json"
+          gcloud storage cp --quiet "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}/terraform_roots_platform_foundation.json" "${output}"
+          provider="$(jq -er '.github_workload_identity_provider.value // .github_workload_identity_provider' "${output}")"
+          accounts="$(jq -cer '.controller_service_accounts.value // .controller_service_accounts' "${output}")"
+          printf 'provider=%s\nterraform_apply_service_account=%s\npacker_service_account=%s\nplatform_bootstrap_service_account=%s\nansible_service_account=%s\n' \
+            "${provider}" "$(jq -er '.["terraform-apply"]' <<<"${accounts}")" "$(jq -er '.packer' <<<"${accounts}")" \
+            "$(jq -er '.["bootstrap-runner"]' <<<"${accounts}")" "$(jq -er '.ansible' <<<"${accounts}")" >>"${GITHUB_OUTPUT}"
+          gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo "${{ github.repository }}" --body "${provider}"
+          gh variable set GCP_TERRAFORM_PLAN_SERVICE_ACCOUNT --repo "${{ github.repository }}" --body "$(jq -er '.["terraform-plan"]' <<<"${accounts}")"
+          gh variable set GCP_TERRAFORM_APPLY_SERVICE_ACCOUNT --repo "${{ github.repository }}" --body "$(jq -er '.["terraform-apply"]' <<<"${accounts}")"
+          gh variable set GCP_PACKER_SERVICE_ACCOUNT --repo "${{ github.repository }}" --body "$(jq -er '.packer' <<<"${accounts}")"
+          gh variable set GCP_PLATFORM_BOOTSTRAP_SERVICE_ACCOUNT --repo "${{ github.repository }}" --body "$(jq -er '.["bootstrap-runner"]' <<<"${accounts}")"
+          gh variable set GCP_ANSIBLE_SERVICE_ACCOUNT --repo "${{ github.repository }}" --body "$(jq -er '.ansible' <<<"${accounts}")"
+          gh variable set GCP_PLATFORM_BOOTSTRAPPED --repo "${{ github.repository }}" --body 'true'
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}"/*.tfvars "${RUNNER_TEMP}/foundation-roots"
+
+  terraform:
+    needs: [classify, bootstrap, foundation, packer]
+    if: >-
+      always() &&
+      (needs.classify.outputs.phase == 'full' || needs.classify.outputs.phase == 'infrastructure') &&
+      (needs.classify.outputs.terraform == 'true' || needs.classify.outputs.image == 'true') &&
+      (needs.bootstrap.result == 'success' || needs.bootstrap.result == 'skipped') &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped') &&
+      (needs.packer.result == 'success' || needs.packer.result == 'skipped')
+    environment: terraform-apply
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: {TF_IN_AUTOMATION: "1", TF_INPUT: "0"}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: {terraform_version: 1.13.5, terraform_wrapper: false}
+      - uses: open-policy-agent/setup-opa@34a30e8a924d1b03ce2cf7abe97250bbb1f332b5 # v2.2.0
+        with: {version: 1.9.0}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          service_account: ${{ needs.foundation.outputs.terraform_apply_service_account || vars.GCP_TERRAFORM_APPLY_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Plan, enforce OPA, and apply affected roots in dependency order
+        env:
+          IMAGE_SELF_LINK: ${{ needs.packer.outputs.image_self_link }}
+          FORCE_DATABASE_ROOTS: ${{ needs.classify.outputs.image == 'true' && '1' || '0' }}
+          ROLLOUT_PHASE: ${{ needs.classify.outputs.phase }}
+        run: |
+          scripts/pipeline/changed-terraform-roots.sh "${{ github.event.before }}" "${{ github.sha }}" | \
+            grep -Ev '^(terraform/roots/organization|terraform/roots/networking/shared-vpc|terraform/roots/platform/foundation)$' \
+            >"${RUNNER_TEMP}/roots" || true
+          while IFS= read -r root; do
+            [[ -n "${root}" ]] || continue
+            tfvars="${RUNNER_TEMP}/$(printf '%s' "${root}" | tr '/' '_').tfvars"
+            cp "examples/terraform/${root#terraform/roots/}/terraform.tfvars.example" "${tfvars}"
+            if [[ "${root}" == */database && -n "${IMAGE_SELF_LINK}" ]]; then
+              TF_VAR_postgres_image_self_link="${IMAGE_SELF_LINK}" scripts/pipeline/authenticated-terraform-apply.sh \
+                "${root}" "${tfvars}" "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+                "${{ vars.GCP_PROTECTED_PLAN_URI }}/main-apply" "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}"
+            else
+              scripts/pipeline/authenticated-terraform-apply.sh \
+                "${root}" "${tfvars}" "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+                "${{ vars.GCP_PROTECTED_PLAN_URI }}/main-apply" "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}"
+            fi
+          done <"${RUNNER_TEMP}/roots"
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}"/*.tfvars "${RUNNER_TEMP}/roots"
+
+  platform-gitops:
+    needs: [classify, bootstrap, foundation, terraform, database-runtime]
+    if: >-
+      always() &&
+      (needs.classify.outputs.phase == 'full' || needs.classify.outputs.phase == 'gitops') &&
+      (needs.classify.outputs.bootstrap == 'true' || needs.classify.outputs.terraform == 'true' || needs.classify.outputs.image == 'true' || needs.classify.outputs.gitops == 'true' || needs.classify.outputs.database == 'true' || needs.classify.outputs.onboarding == 'true' || needs.classify.outputs.data_refresh == 'true') &&
+      (needs.bootstrap.result == 'success' || needs.bootstrap.result == 'skipped') &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped') &&
+      (needs.terraform.result == 'success' || needs.terraform.result == 'skipped') &&
+      (needs.database-runtime.result == 'success' || needs.database-runtime.result == 'skipped')
+    environment: platform-bootstrap
+    runs-on: [self-hosted, linux, terraform, bootstrap]
+    timeout-minutes: 120
+    env:
+      CLOUDSDK_CONFIG: ${{ runner.temp }}/platform-rollout/gcloud
+      KUBECONFIG: ${{ runner.temp }}/platform-rollout/kubeconfig
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ needs.foundation.outputs.platform_bootstrap_service_account || vars.GCP_PLATFORM_BOOTSTRAP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Assemble Terraform interfaces and reconcile GitOps
+        run: |
+          mkdir -p "${RUNNER_TEMP}/platform-rollout"
+          scripts/pipeline/assemble-terraform-interfaces.sh "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}" "${RUNNER_TEMP}/platform-rollout" "${RUNNER_TEMP}/platform-rollout/cells.json"
+          cp gitops/interface-values/edge-input.example.json "${RUNNER_TEMP}/platform-rollout/edge-input.json"
+          scripts/pipeline/bootstrap-platform.sh \
+            "${RUNNER_TEMP}/platform-rollout/foundation.json" "${RUNNER_TEMP}/platform-rollout/platform-gke.json" \
+            "${RUNNER_TEMP}/platform-rollout/cells.json" "${RUNNER_TEMP}/platform-rollout/edge-input.json" \
+            "${{ vars.GITOPS_REPOSITORY_URL }}" "${{ github.sha }}"
+      - if: always()
+        run: rm -rf -- "${RUNNER_TEMP}/platform-rollout"
+
+  database-runtime:
+    needs: [classify, foundation, packer, terraform]
+    if: >-
+      always() &&
+      (needs.classify.outputs.phase == 'full' || needs.classify.outputs.phase == 'infrastructure') &&
+      (needs.classify.outputs.database == 'true' || needs.classify.outputs.image == 'true' || needs.classify.outputs.onboarding == 'true') &&
+      (needs.packer.result == 'success' || needs.packer.result == 'skipped') &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped') &&
+      (needs.terraform.result == 'success' || needs.terraform.result == 'skipped')
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: dev
+            runner: nonproduction
+            gh_environment: ansible-nonproduction
+          - target: stage
+            runner: nonproduction
+            gh_environment: ansible-nonproduction
+          - target: uat
+            runner: nonproduction
+            gh_environment: ansible-nonproduction
+          - target: prod
+            runner: production
+            gh_environment: ansible-production
+    environment: ${{ matrix.gh_environment }}
+    runs-on: [self-hosted, linux, ansible, "${{ matrix.runner }}"]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: |
+          python3 -m pip install --disable-pip-version-check -r ansible/requirements.txt
+          ansible-galaxy collection install -r ansible/requirements.yml -p ansible/.collections
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ needs.foundation.outputs.ansible_service_account || vars.GCP_ANSIBLE_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Reconcile changed MIGs and PostgreSQL topology
+        if: needs.classify.outputs.database == 'true' || needs.classify.outputs.image == 'true'
+        env:
+          POSTGRES_REPLICATION_PASSWORD: ${{ secrets.POSTGRES_REPLICATION_PASSWORD }}
+        run: |
+          if [[ "${{ needs.classify.outputs.image }}" == "true" ]]; then
+            selected=1
+          else
+            selected="$(scripts/pipeline/changed-terraform-roots.sh "${{ github.event.before }}" "${{ github.sha }}" | awk -F/ -v target='${{ matrix.target }}' '$NF == "database" && $(NF-1) == target {found=1} END {print found+0}')"
+            if [[ "${{ needs.classify.outputs.database }}" == "true" ]] && git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- 'ansible/**' | grep -q .; then
+              selected=1
+            fi
+          fi
+          [[ "${selected}" == "1" ]] || { echo 'No database runtime change for ${{ matrix.target }}.'; exit 0; }
+          environment='${{ matrix.target }}'
+          output="${RUNNER_TEMP}/${environment}-database.json"
+          key="terraform_roots_environments_${environment}_database"
+          gcloud storage cp --quiet "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}/${key}.json" "${output}"
+          export GCP_PROJECT_ID="$(jq -er '.runtime_interface.value.project_id // .runtime_interface.project_id' "${output}")"
+          db_cluster="$(jq -er '.runtime_interface.value.name // .runtime_interface.name' "${output}")"
+          scripts/pipeline/automated-mig-rollout.sh "${environment}" "${db_cluster}" "${output}" "$(jq -er '.image_self_link.value // .image_self_link' "${output}")"
+      - name: Reconcile Git-declared customer onboarding requests
+        if: needs.classify.outputs.onboarding == 'true'
+        run: |
+          git diff --diff-filter=AM --name-only "${{ github.event.before }}" "${{ github.sha }}" -- 'automation/requests/onboarding/*.yaml' | while IFS= read -r request; do
+            [[ -n "${request}" ]] || continue
+            [[ "${request}" != *.example.yaml ]] || continue
+            environment="$(ruby scripts/pipeline/validate-operation-request.rb onboarding "${request}" | jq -er '.environment')"
+            [[ "${environment}" == '${{ matrix.target }}' ]] || continue
+            output="${RUNNER_TEMP}/${environment}-database.json"
+            key="terraform_roots_environments_${environment}_database"
+            gcloud storage cp --quiet "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}/${key}.json" "${output}"
+            scripts/pipeline/materialize-gce-known-hosts.sh "${output}" "${RUNNER_TEMP}/${environment}-known_hosts"
+            execute_project="$(ruby scripts/pipeline/validate-operation-request.rb onboarding "${request}" | jq -er '.project_id')"
+            export GCP_PROJECT_ID="${execute_project}"
+            scripts/pipeline/execute-onboarding-request.sh "${request}" "${output}" "${RUNNER_TEMP}/${environment}-known_hosts"
+          done
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}"/*-database.json "${RUNNER_TEMP}"/*-known_hosts
+
+  data-refresh:
+    needs: [classify, foundation, platform-gitops, database-runtime]
+    if: >-
+      always() && needs.classify.outputs.phase == 'full' && needs.classify.outputs.data_refresh == 'true' &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped') &&
+      (needs.platform-gitops.result == 'success' || needs.platform-gitops.result == 'skipped') &&
+      (needs.database-runtime.result == 'success' || needs.database-runtime.result == 'skipped')
+    environment: ansible-production
+    runs-on: [self-hosted, linux, ansible, production]
+    timeout-minutes: 180
+    env:
+      MASKING_POSTGRES_IMAGE: ${{ vars.MASKING_POSTGRES_IMAGE }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ needs.foundation.outputs.ansible_service_account || vars.GCP_ANSIBLE_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Execute approved same-customer refresh requests
+        run: |
+          mkdir -p "${RUNNER_TEMP}/data-refresh"
+          scripts/pipeline/assemble-terraform-interfaces.sh "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}" "${RUNNER_TEMP}/data-refresh" "${RUNNER_TEMP}/data-refresh/cells.json"
+          for environment in prod uat; do
+            key="terraform_roots_environments_${environment}_database"
+            gcloud storage cp --quiet "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}/${key}.json" "${RUNNER_TEMP}/data-refresh/${environment}-database.json"
+          done
+          git diff --diff-filter=AM --name-only "${{ github.event.before }}" "${{ github.sha }}" -- 'automation/requests/data-refresh/*.yaml' | while IFS= read -r request; do
+            [[ -n "${request}" ]] || continue
+            [[ "${request}" != *.example.yaml ]] || continue
+            scripts/pipeline/execute-data-refresh.sh "${request}" \
+              "${RUNNER_TEMP}/data-refresh/prod-database.json" "${RUNNER_TEMP}/data-refresh/uat-database.json" \
+              "${RUNNER_TEMP}/data-refresh/platform-gke.json" "${RUNNER_TEMP}/data-refresh/cells.json"
+          done
+      - if: always()
+        run: rm -rf -- "${RUNNER_TEMP}/data-refresh"
+
+  verify:
+    needs: [classify, foundation, platform-gitops, database-runtime, data-refresh]
+    if: >-
+      always() &&
+      (needs.classify.outputs.phase == 'full' || needs.classify.outputs.phase == 'gitops') &&
+      (needs.classify.outputs.gitops == 'true' || needs.classify.outputs.terraform == 'true' || needs.classify.outputs.bootstrap == 'true' || needs.classify.outputs.image == 'true' || needs.classify.outputs.database == 'true' || needs.classify.outputs.onboarding == 'true' || needs.classify.outputs.data_refresh == 'true') &&
+      (needs.platform-gitops.result == 'success' || needs.platform-gitops.result == 'skipped') &&
+      (needs.foundation.result == 'success' || needs.foundation.result == 'skipped') &&
+      (needs.database-runtime.result == 'success' || needs.database-runtime.result == 'skipped') &&
+      (needs.data-refresh.result == 'success' || needs.data-refresh.result == 'skipped')
+    environment: platform-bootstrap
+    runs-on: [self-hosted, linux, terraform, bootstrap]
+    timeout-minutes: 120
+    env: {KUBECONFIG: "${{ runner.temp }}/rollout-verification-kubeconfig"}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.foundation.outputs.provider || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ needs.foundation.outputs.platform_bootstrap_service_account || vars.GCP_PLATFORM_BOOTSTRAP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Verify the integrated rollout
+        run: |
+          mkdir -p "${RUNNER_TEMP}/verify"
+          scripts/pipeline/assemble-terraform-interfaces.sh "${{ vars.GCP_TERRAFORM_INTERFACES_URI }}" "${RUNNER_TEMP}/verify" "${RUNNER_TEMP}/verify/cells.json"
+          scripts/pipeline/verify-gitops-rollout.sh "${RUNNER_TEMP}/verify/platform-gke.json" "${RUNNER_TEMP}/verify/cells.json" "${{ github.sha }}"
+      - if: always()
+        run: rm -rf "${RUNNER_TEMP}/verify" "${KUBECONFIG}"
+
+  rollout-gate:
+    needs: [classify, bootstrap, foundation, packer, terraform, platform-gitops, database-runtime, data-refresh, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail unless every applicable rollout stage succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'to_entries | all(.[]; .value.result == "success" or .value.result == "skipped")' <<<"${RESULTS}"
+          echo 'All applicable post-merge provisioning, deployment, and verification stages succeeded.'

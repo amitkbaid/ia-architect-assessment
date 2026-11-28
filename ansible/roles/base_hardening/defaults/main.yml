@@ -1,0 +1,18 @@
+---
+base_hardening_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - python3-psycopg2
+base_hardening_sysctl:
+  vm.swappiness: "1"
+  fs.file-max: "2097152"
+base_hardening_limits:
+  - domain: postgres
+    limit_type: soft
+    limit_item: nofile
+    value: "65536"
+  - domain: postgres
+    limit_type: hard
+    limit_item: nofile
+    value: "65536"

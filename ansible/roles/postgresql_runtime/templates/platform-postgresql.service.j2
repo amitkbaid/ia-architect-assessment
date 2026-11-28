@@ -1,0 +1,23 @@
+[Unit]
+Description=Platform PostgreSQL {{ postgresql_major_version }}
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor={{ postgresql_data_mount }}
+
+[Service]
+Type=notify
+User=postgres
+Group=postgres
+RuntimeDirectory=postgresql
+RuntimeDirectoryMode=0755
+ExecStart=/usr/lib/postgresql/{{ postgresql_major_version }}/bin/postgres -D {{ postgresql_data_mount }}
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=120
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

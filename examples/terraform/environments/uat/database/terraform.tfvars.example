@@ -1,0 +1,5 @@
+state_bucket_name        = "acme-platform-tfstate-example"
+region                   = "asia-south1"
+zones                    = ["asia-south1-a", "asia-south1-b"]
+machine_type             = "n2-standard-4"
+postgres_image_self_link = "projects/acme-platform-example/global/images/platform-postgresql-16-v20261124-01"

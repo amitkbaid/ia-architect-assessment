@@ -1,0 +1,80 @@
+{
+  "cluster_registration": {
+    "sensitive": false,
+    "value": {
+      "name": "prod-cell-01",
+      "project_id": "example-prod",
+      "region": "us-central1",
+      "environment": "prod",
+      "ring": "ring-01",
+      "cell": "cell-01",
+      "cluster_id": "prod-r01-c01-gke-01"
+    }
+  },
+  "direct_vpc_egress": {
+    "sensitive": false,
+    "value": {
+      "network_project_id": "example-network-host",
+      "network": "https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared",
+      "subnetwork": "https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-prod",
+      "region": "us-central1"
+    }
+  },
+  "cluster_interface": {
+    "sensitive": false,
+    "value": {
+      "name": "prod-cell-01",
+      "project_id": "example-prod",
+      "region": "us-central1",
+      "workload_identity_pool": "example-prod.svc.id.goog",
+      "bootstrap_node_pool_name": "karpenter-bootstrap",
+      "karpenter_controller_service_account_email": "karpenter-controller@example-prod.iam.gserviceaccount.com",
+      "karpenter_node_service_account_email": "gke-bootstrap@example-prod.iam.gserviceaccount.com",
+      "external_dns_service_account_email": "external-dns@example-platform.iam.gserviceaccount.com",
+      "pod_range_names": ["prod-gke-pods"],
+      "private_nodes": true,
+      "private_control_plane": false,
+      "network": "https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared",
+      "subnetwork": "https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-prod"
+    }
+  },
+  "cloud_run_runtime_service_account_email": {
+    "sensitive": false,
+    "value": "cloud-run-runtime@example-prod.iam.gserviceaccount.com"
+  },
+  "gitops_identity_interface": {
+    "sensitive": false,
+    "value": {
+      "cloud_run_runtime_service_account_email": "cloud-run-runtime@example-prod.iam.gserviceaccount.com",
+      "config_connector_service_account_email": "gke-gitops@example-prod.iam.gserviceaccount.com",
+      "config_connector_ksa_namespace": "cnrm-system",
+      "config_connector_ksa_name": "cnrm-controller-manager",
+      "external_dns_service_account_email": "external-dns@example-platform.iam.gserviceaccount.com",
+      "external_dns_ksa_namespace": "external-dns",
+      "external_dns_ksa_name": "external-dns",
+      "platform_project_id": "example-platform"
+    }
+  },
+  "external_dns_service_account_email": {
+    "sensitive": false,
+    "value": "external-dns@example-platform.iam.gserviceaccount.com"
+  },
+  "dns_zones": {
+    "sensitive": false,
+    "value": {
+      "public": {
+        "project_id": "example-network-host",
+        "name": "product-public",
+        "dns_name": "example.com.",
+        "visibility": "public"
+      },
+      "private": {
+        "project_id": "example-network-host",
+        "name": "platform-internal",
+        "dns_name": "internal.",
+        "visibility": "private",
+        "network": "https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared"
+      }
+    }
+  }
+}

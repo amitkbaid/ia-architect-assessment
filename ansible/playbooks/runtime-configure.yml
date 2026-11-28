@@ -1,0 +1,86 @@
+---
+- name: Validate PostgreSQL MIG inventory and classify initial topology
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate stable discovery labels and exact instance identity
+      ansible.builtin.assert:
+        that:
+          - postgresql_node_id | default('') | length > 0
+          - postgresql_node_id == inventory_hostname
+          - postgresql_environment | default('') | length > 0
+          - postgresql_db_cluster | default('') | length > 0
+          - postgresql_primary_node_id | default('') | length > 0
+          - postgresql_replication_cidrs is sequence
+          - postgresql_replication_cidrs is not string
+          - postgresql_replication_cidrs | length > 0
+          - postgresql_replication_cidrs | unique | length == postgresql_replication_cidrs | length
+          - postgresql_client_cidrs is sequence
+          - postgresql_client_cidrs is not string
+          - postgresql_client_cidrs | length > 0
+          - postgresql_client_cidrs | unique | length == postgresql_client_cidrs | length
+          - postgresql_replication_cidrs | intersect(postgresql_client_cidrs) | length == 0
+
+    - name: Validate every replication and application client CIDR
+      ansible.builtin.assert:
+        that:
+          - item | platform_valid_ipv4_cidr
+        fail_msg: >-
+          PostgreSQL network inputs must be canonical IPv4 CIDRs and must not
+          include the default route.
+      loop: "{{ postgresql_replication_cidrs + postgresql_client_cidrs }}"
+
+    - name: Create transient initial-topology groups
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_initial_{{ 'primary'
+          if postgresql_node_id == postgresql_primary_node_id else 'replica' }}
+
+    - name: Require the agreed one-primary one-replica topology
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql', []) | length == 2
+          - >-
+            postgresql_primary_node_id in
+            (groups['postgresql']
+            | map('extract', hostvars, 'postgresql_node_id') | list)
+          - >-
+            (groups['postgresql']
+            | map('extract', hostvars, 'postgresql_node_id') | list | unique | length) == 2
+          - groups.get('postgresql_initial_primary', []) | length == 1
+          - groups.get('postgresql_initial_replica', []) | length == 1
+        fail_msg: >-
+          Runtime configuration expects exactly two uniquely named managed
+          instances and one exact instance-name selection for the initial primary.
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Mount stateful disks on all PostgreSQL nodes
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  roles:
+    - role: postgresql_data_disk
+
+- name: Configure the initial PostgreSQL primary
+  hosts: postgresql_initial_primary
+  become: true
+  gather_facts: false
+  vars:
+    postgresql_initial_role: primary
+  roles:
+    - role: postgresql_runtime
+
+- name: Configure initial PostgreSQL replicas after the primary is ready
+  hosts: postgresql_initial_replica
+  become: true
+  gather_facts: false
+  serial: 1
+  vars:
+    postgresql_initial_role: replica
+    postgresql_primary_address: >-
+      {{ hostvars[groups['postgresql_initial_primary'][0]].ansible_host }}
+  roles:
+    - role: postgresql_runtime

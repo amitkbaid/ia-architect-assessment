@@ -1,0 +1,22 @@
+---
+postgresql_major_version: 16  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_port: 5432  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_data_mount: /var/lib/postgresql/data  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_replication_cidrs: []  # noqa var-naming[no-role-prefix] -- accepted runtime input
+postgresql_client_cidrs: []  # noqa var-naming[no-role-prefix] -- accepted runtime input
+postgresql_replication_user: platform_replication  # noqa var-naming[no-role-prefix] -- accepted runtime input
+postgresql_replication_password_env: POSTGRES_REPLICATION_PASSWORD  # noqa var-naming[no-role-prefix] -- runner secret contract
+postgresql_rotate_replication_password: false  # noqa var-naming[no-role-prefix] -- accepted runtime input
+postgresql_initial_role: replica  # noqa var-naming[no-role-prefix] -- topology contract
+postgresql_primary_address: ""  # noqa var-naming[no-role-prefix] -- topology contract
+postgresql_service_name: platform-postgresql  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_image_marker: /etc/platform/image-build.json  # noqa var-naming[no-role-prefix] -- image/runtime handoff
+postgresql_runtime_settings:
+  max_connections: 300
+  shared_buffers: 1GB
+  effective_cache_size: 3GB
+  wal_level: replica
+  max_wal_senders: 10
+  max_replication_slots: 10
+  hot_standby: "on"
+  password_encryption: scram-sha-256

@@ -1,0 +1,131 @@
+name: Protected authenticated Terraform plan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "automation/rollout-phase"
+      - "terraform/**"
+      - "examples/terraform/**"
+      - "policy/**"
+      - "packer/**"
+      - "ansible/playbooks/image-build.yml"
+      - "ansible/roles/base_hardening/**"
+      - "ansible/roles/image_agents/**"
+      - "ansible/roles/image_marker/**"
+      - "ansible/roles/postgresql_packages/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: authenticated-plan-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  first-bootstrap-plan-and-policy:
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.GCP_PLATFORM_BOOTSTRAPPED != 'true'
+    environment: terraform-bootstrap-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: {TF_IN_AUTOMATION: "1", TF_INPUT: "0"}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: {terraform_version: 1.13.5, terraform_wrapper: false}
+      - uses: open-policy-agent/setup-opa@34a30e8a924d1b03ce2cf7abe97250bbb1f332b5 # v2.2.0
+        with: {version: 1.9.0}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_BOOTSTRAP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BOOTSTRAP_PLAN_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Credentialed bootstrap-boundary plan and OPA evaluation
+        run: |
+          phase="$(tr -d '[:space:]' <automation/rollout-phase)"
+          if [[ "${phase}" == 'bootstrap' || "${phase}" == 'full' ]]; then
+            cp examples/terraform/bootstrap/terraform.tfvars.example "${RUNNER_TEMP}/bootstrap.tfvars"
+            scripts/pipeline/authenticated-bootstrap-plan.sh "${RUNNER_TEMP}/bootstrap.tfvars"
+          elif [[ "${phase}" == 'organization' || "${phase}" == 'networking' || "${phase}" == 'platform-foundation' ]]; then
+            ROLLOUT_PHASE="${phase}" scripts/pipeline/changed-terraform-roots.sh \
+              "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >"${RUNNER_TEMP}/roots"
+            while IFS= read -r root; do
+              tfvars="${RUNNER_TEMP}/$(printf '%s' "${root}" | tr '/' '_').tfvars"
+              cp "examples/terraform/${root#terraform/roots/}/terraform.tfvars.example" "${tfvars}"
+              scripts/pipeline/authenticated-terraform-plan.sh "${root}" "${tfvars}" \
+                "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+                "${{ vars.GCP_PROTECTED_PLAN_URI }}/pr-${{ github.event.pull_request.number }}"
+            done <"${RUNNER_TEMP}/roots"
+          else
+            echo 'error: platform-foundation must complete before infrastructure or GitOps phases' >&2
+            exit 65
+          fi
+      - if: always()
+        run: rm -f "${RUNNER_TEMP}"/*.tfvars "${RUNNER_TEMP}/roots"
+
+  plan-and-policy:
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.GCP_PLATFORM_BOOTSTRAPPED == 'true'
+    environment: terraform-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+    steps:
+      - name: Check out the approved revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@34a30e8a924d1b03ce2cf7abe97250bbb1f332b5 # v2.2.0
+        with:
+          version: 1.9.0
+
+      - name: Obtain short-lived Google credentials through WIF
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_PLAN_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Install Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Resolve dependency-ordered Terraform roots
+        id: roots
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          scripts/pipeline/classify-rollout.sh "${base}" "${head}" >"${RUNNER_TEMP}/classification"
+          force_database="$(awk -F= '$1 == "image" {print $2}' "${RUNNER_TEMP}/classification")"
+          rollout_phase="$(awk -F= '$1 == "phase" {print $2}' "${RUNNER_TEMP}/classification")"
+          ROLLOUT_PHASE="${rollout_phase}" FORCE_DATABASE_ROOTS="$([[ "${force_database}" == "true" ]] && echo 1 || echo 0)" \
+            scripts/pipeline/changed-terraform-roots.sh "${base}" "${head}" > "${RUNNER_TEMP}/roots"
+
+      - name: Create review plans, evaluate them, and retain them only in protected storage
+        run: |
+          while IFS= read -r root; do
+            [[ -n "${root}" ]] || continue
+            tfvars="${RUNNER_TEMP}/$(printf '%s' "${root}" | tr '/' '_').tfvars"
+            cp "examples/terraform/${root#terraform/roots/}/terraform.tfvars.example" "${tfvars}"
+            scripts/pipeline/authenticated-terraform-plan.sh \
+              "${root}" "${tfvars}" \
+              "${{ vars.GCP_TERRAFORM_STATE_BUCKET }}" \
+              "${{ vars.GCP_PROTECTED_PLAN_URI }}/pr-${{ github.event.pull_request.number }}"
+          done < "${RUNNER_TEMP}/roots"
+
+      - name: Remove protected local inputs
+        if: always()
+        run: rm -f "${RUNNER_TEMP}"/*.tfvars "${RUNNER_TEMP}/roots" "${RUNNER_TEMP}/classification"

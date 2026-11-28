@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-ref-dev-r01-c01-gke-01
+  namespace: argocd
+  labels: &labels
+    platform.example.com/environment: dev
+    platform.example.com/ring: ring-01
+    platform.example.com/cell: cell-01
+    platform.example.com/cluster-id: dev-r01-c01-gke-01
+data:
+  name: dev-r01-c01-gke-01
+  project_id: example-dev
+  region: us-central1

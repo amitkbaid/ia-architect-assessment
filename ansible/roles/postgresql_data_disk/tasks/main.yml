@@ -1,0 +1,36 @@
+---
+- name: Wait for the stateful PostgreSQL data disk
+  ansible.builtin.wait_for:
+    path: "{{ postgresql_data_device }}"
+    state: present
+    timeout: "{{ postgresql_data_device_wait_seconds }}"
+
+- name: Create a filesystem only when the stateful disk is blank
+  community.general.filesystem:
+    dev: "{{ postgresql_data_device }}"
+    fstype: "{{ postgresql_data_fstype }}"
+    force: false
+
+- name: Create the PostgreSQL data mount point
+  ansible.builtin.file:
+    path: "{{ postgresql_data_mount }}"
+    state: directory
+    owner: "{{ platform_service_user }}"
+    group: "{{ platform_service_user }}"
+    mode: "0700"
+
+- name: Persist and mount the PostgreSQL stateful disk
+  ansible.posix.mount:
+    path: "{{ postgresql_data_mount }}"
+    src: "{{ postgresql_data_device }}"
+    fstype: "{{ postgresql_data_fstype }}"
+    opts: "{{ postgresql_data_mount_options }}"
+    state: mounted
+
+- name: Enforce ownership after mounting the data disk
+  ansible.builtin.file:
+    path: "{{ postgresql_data_mount }}"
+    state: directory
+    owner: "{{ platform_service_user }}"
+    group: "{{ platform_service_user }}"
+    mode: "0700"

@@ -1,0 +1,3 @@
+state_bucket_name = "acme-platform-tfstate-example"
+project_id         = "acme-prod-example"
+billing_account    = "000000-000000-000000"

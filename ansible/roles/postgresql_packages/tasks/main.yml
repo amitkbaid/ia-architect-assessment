@@ -1,0 +1,60 @@
+---
+- name: Download PostgreSQL repository signing key
+  ansible.builtin.get_url:
+    url: "{{ postgresql_apt_key_url }}"
+    dest: /usr/share/keyrings/postgresql-archive-keyring.asc
+    mode: "0644"
+
+- name: Convert PostgreSQL repository signing key
+  ansible.builtin.command:
+    cmd: >-
+      gpg --dearmor --yes
+      --output /usr/share/keyrings/postgresql-archive-keyring.gpg
+      /usr/share/keyrings/postgresql-archive-keyring.asc
+  args:
+    creates: /usr/share/keyrings/postgresql-archive-keyring.gpg
+
+- name: Configure PostgreSQL package repository
+  ansible.builtin.apt_repository:
+    repo: "{{ postgresql_apt_repository }}"
+    filename: pgdg
+    state: present
+
+- name: Create the PostgreSQL common configuration directory
+  ansible.builtin.file:
+    path: /etc/postgresql-common
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Prevent package installation from creating a default cluster
+  ansible.builtin.copy:
+    dest: /etc/postgresql-common/createcluster.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      create_main_cluster = false
+
+- name: Install PostgreSQL packages without initializing data
+  ansible.builtin.apt:
+    name: "{{ postgresql_packages }}"
+    state: present
+    update_cache: true
+
+- name: Create platform configuration template directory
+  ansible.builtin.file:
+    path: "{{ postgresql_template_dir }}"
+    state: directory
+    owner: root
+    group: "{{ platform_service_user }}"
+    mode: "0750"
+
+- name: Verify that image construction did not initialize PostgreSQL data
+  ansible.builtin.find:
+    paths: /var/lib/postgresql
+    patterns: PG_VERSION
+    recurse: true
+  register: image_postgresql_data
+  failed_when: image_postgresql_data.matched | int != 0

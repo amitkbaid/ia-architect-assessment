@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: terraform-runner-interface-values, namespace: runner-system}
+data:
+  terraformBootstrapRunnerGsa: bootstrap-runner@example-platform.iam.gserviceaccount.com
+  packerRunnerGsa: packer@example-platform.iam.gserviceaccount.com
+  ansibleNonprodRunnerGsa: ansible@example-platform.iam.gserviceaccount.com
+  ansibleProdRunnerGsa: ansible@example-platform.iam.gserviceaccount.com

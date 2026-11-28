@@ -1,0 +1,3 @@
+{
+  "certificate_map_ref": "projects/example-prod/locations/global/certificateMaps/prod-products-managed"
+}

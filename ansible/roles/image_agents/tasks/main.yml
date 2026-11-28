@@ -1,0 +1,43 @@
+---
+- name: Install the Google guest agent
+  ansible.builtin.apt:
+    name: "{{ image_agent_packages }}"
+    state: present
+    update_cache: true
+
+- name: Check the installed Google Ops Agent version
+  ansible.builtin.command:
+    cmd: dpkg-query --showformat=${Version} --show google-cloud-ops-agent
+  register: image_ops_agent_installed
+  changed_when: false
+  failed_when: false
+
+- name: Download the official Google Ops Agent repository installer
+  ansible.builtin.get_url:
+    url: "{{ ops_agent_install_script_url }}"
+    dest: "{{ ops_agent_install_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: ops_agent_version not in image_ops_agent_installed.stdout
+
+- name: Install the pinned Google Ops Agent package
+  ansible.builtin.command:
+    cmd: >-
+      {{ ops_agent_install_script_path }}
+      --also-install
+      --version={{ ops_agent_version }}
+  when: ops_agent_version not in image_ops_agent_installed.stdout
+  changed_when: true
+
+- name: Remove the transient Ops Agent repository installer
+  ansible.builtin.file:
+    path: "{{ ops_agent_install_script_path }}"
+    state: absent
+
+- name: Enable guest and observability agents
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ image_agent_services }}"

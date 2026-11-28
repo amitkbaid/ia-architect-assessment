@@ -1,0 +1,26 @@
+placement:
+  customer: customer202
+
+release:
+  version: 4.1.3
+
+image:
+  digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+configuration:
+  version: customer202-config-v3
+  data:
+    FEATURE_SET: standard
+    CUSTOMER_THEME: graphite
+
+secretReference:
+  name: customer202-product-a-runtime
+
+database:
+  schema: product_a
+  secretRef: customer202-product-a-database
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+

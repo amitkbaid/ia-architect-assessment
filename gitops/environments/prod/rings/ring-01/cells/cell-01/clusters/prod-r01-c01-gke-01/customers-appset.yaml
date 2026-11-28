@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: prod-r01-c01-customers, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        revision: main
+        files:
+          - path: gitops/environments/prod/rings/ring-01/cells/cell-01/clusters/prod-r01-c01-gke-01/customers/*/customer.yaml
+  template:
+    metadata:
+      name: 'customer-control-{{.customer}}'
+      labels:
+        platform.example.com/environment: '{{.environment}}'
+        platform.example.com/ring: '{{.ring}}'
+        platform.example.com/cell: '{{.cell}}'
+        platform.example.com/customer: '{{.customer}}'
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: '{{.controlPath}}'
+      destination: {server: "https://kubernetes.default.svc", namespace: argocd}
+      syncPolicy: {automated: {prune: true, selfHeal: true}}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: platform-library
+description: Shared templates and labels for multi-tenant platform product charts
+type: library
+version: 0.1.1
+appVersion: "1.0.0"

@@ -1,0 +1,27 @@
+placement:
+  customer: customer201
+
+release:
+  version: 4.2.0
+
+image:
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+configuration:
+  version: customer201-config-v7
+  data:
+    FEATURE_SET: premium
+    CUSTOMER_THEME: cobalt
+
+secretReference:
+  name: customer201-product-a-runtime
+
+database:
+  schema: product_a
+  secretRef: customer201-product-a-database
+
+migration:
+  enabled: true
+  command: ["/app/migrate"]
+  args: ["up"]
+

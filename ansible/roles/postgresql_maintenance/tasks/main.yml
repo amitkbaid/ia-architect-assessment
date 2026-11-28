@@ -1,0 +1,22 @@
+---
+- name: Restrict the maintenance action
+  ansible.builtin.assert:
+    that:
+      - postgresql_maintenance_action in ['reload', 'restart']
+
+- name: Apply PostgreSQL maintenance action
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service_name }}"
+    state: "{{ 'reloaded' if postgresql_maintenance_action == 'reload' else 'restarted' }}"
+
+- name: Wait for PostgreSQL readiness
+  ansible.builtin.command:
+    cmd: >-
+      /usr/lib/postgresql/{{ postgresql_major_version }}/bin/pg_isready
+      --port={{ postgresql_port }}
+      --timeout={{ postgresql_maintenance_timeout }}
+  register: postgresql_maintenance_readiness
+  changed_when: false
+  retries: 5
+  delay: 5
+  until: postgresql_maintenance_readiness.rc == 0

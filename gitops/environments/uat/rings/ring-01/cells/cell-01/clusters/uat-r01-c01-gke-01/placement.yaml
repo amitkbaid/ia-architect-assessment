@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: placement-uat-r01-c01-gke-01, namespace: argocd}
+data: {customerPlacements: "on-demand", dataPolicy: "sanitized-prod-refresh-allowed"}

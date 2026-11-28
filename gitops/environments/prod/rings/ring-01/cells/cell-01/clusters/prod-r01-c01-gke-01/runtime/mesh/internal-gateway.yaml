@@ -1,0 +1,8 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata: {name: cell-internal, namespace: istio-system}
+spec:
+  selector: {asm-ingress: cell-gateway}
+  servers:
+    - port: {number: 80, name: http, protocol: HTTP}
+      hosts: ['*.product-a.example.com']

@@ -1,0 +1,12 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: customer201-product-a, namespace: customer201}
+spec:
+  hosts: [customer201.product-a.example.com]
+  gateways: [istio-system/cell-internal]
+  http:
+    - match: [{uri: {prefix: /product-a/api}}]
+      route:
+        - destination:
+            host: customer201-product-a.customer201.svc.cluster.local
+            port: {number: 80}

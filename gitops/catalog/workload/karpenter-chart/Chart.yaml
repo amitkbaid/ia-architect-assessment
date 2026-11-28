@@ -1,0 +1,6 @@
+apiVersion: v2
+name: karpenter-gcp-capacity
+description: Bounded application capacity for GKE Standard clusters
+type: application
+version: 0.1.0
+appVersion: "0.8.3"

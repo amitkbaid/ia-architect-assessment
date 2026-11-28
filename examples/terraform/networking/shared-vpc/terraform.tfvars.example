@@ -1,0 +1,22 @@
+state_bucket_name = "acme-platform-tfstate-example"
+project_id         = "acme-network-example"
+billing_account    = "000000-000000-000000"
+runner_ssh_source_cidrs = ["10.20.0.0/16"]
+
+public_dns_zone = {
+  name     = "product-a-example-com"
+  dns_name = "product-a.example.com."
+}
+
+private_dns_zone = {
+  name     = "platform-internal"
+  dns_name = "platform.internal."
+}
+
+subnets = {
+  platform = { region = "asia-south1", ip_cidr_range = "10.10.0.0/20", pods_ip_cidr_range = "10.20.0.0/16", services_ip_cidr_range = "10.30.0.0/20" }
+  dev      = { region = "asia-south1", ip_cidr_range = "10.10.16.0/20", pods_ip_cidr_range = "10.21.0.0/16", services_ip_cidr_range = "10.30.16.0/20" }
+  stage    = { region = "asia-south1", ip_cidr_range = "10.10.32.0/20", pods_ip_cidr_range = "10.22.0.0/16", services_ip_cidr_range = "10.30.32.0/20" }
+  uat      = { region = "asia-south1", ip_cidr_range = "10.10.48.0/20", pods_ip_cidr_range = "10.23.0.0/16", services_ip_cidr_range = "10.30.48.0/20" }
+  prod     = { region = "asia-south1", ip_cidr_range = "10.10.64.0/20", pods_ip_cidr_range = "10.24.0.0/16", services_ip_cidr_range = "10.30.64.0/20" }
+}

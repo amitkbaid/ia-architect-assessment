@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ring-01/application.yaml
+  - ring-02/application.yaml
+  - ring-03/application.yaml
+  - ring-04/application.yaml

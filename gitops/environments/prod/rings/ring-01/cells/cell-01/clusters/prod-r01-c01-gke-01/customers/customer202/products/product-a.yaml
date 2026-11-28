@@ -1,0 +1,5 @@
+customer: customer202
+product: product-a
+frontendTag: v4
+configurationVersion: customer202-config-v3
+customerValuesFile: helm/examples/product-a/customer202-product-a.yaml

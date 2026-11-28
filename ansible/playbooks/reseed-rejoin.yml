@@ -1,0 +1,197 @@
+---
+- name: Select the fenced managed instance for destructive reseed
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate exact reseed inputs and managed-instance identity
+      ansible.builtin.assert:
+        that:
+          - postgresql_node_id | default('') == inventory_hostname
+          - reseed_target_node_id | default('') | length > 0
+          - >-
+            reseed_confirmation | default('') ==
+            'RESEED:' ~ postgresql_db_cluster ~ ':' ~ reseed_target_node_id
+        fail_msg: >-
+          Reseed requires the exact fenced managed-instance name and
+          RESEED:<db_cluster>:<instance-name> confirmation.
+
+    - name: Group the exact reseed target
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_reseed_{{ 'target'
+          if postgresql_node_id == reseed_target_node_id else 'source_candidate' }}
+
+    - name: Require exactly two unique instances and one exact reseed target
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql', []) | length == 2
+          - groups.get('postgresql_reseed_target', []) | length == 1
+          - groups.get('postgresql_reseed_source_candidate', []) | length == 1
+          - >-
+            (groups['postgresql']
+            | map('extract', hostvars, 'postgresql_node_id') | list | unique | length) == 2
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Require the target to remain stopped and fenced
+  hosts: postgresql_reseed_target
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Stop PostgreSQL before inspecting the fenced disk
+      ansible.builtin.systemd:
+        name: "{{ postgresql_service_name | default('platform-postgresql') }}"
+        state: stopped
+
+    - name: Inspect the failover fence
+      ansible.builtin.stat:
+        path: "{{ postgresql_data_mount }}/.platform-fenced"
+      register: postgresql_reseed_fence
+
+    - name: Refuse to erase an unfenced PostgreSQL data disk
+      ansible.builtin.assert:
+        that:
+          - postgresql_reseed_fence.stat.exists
+        fail_msg: Only the explicitly fenced former-primary disk may be reseeded.
+
+    - name: Verify the stateful disk is still mounted
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --mountpoint
+          - "{{ postgresql_data_mount }}"
+      changed_when: false
+
+- name: Discover and validate the surviving writer
+  hosts: postgresql_reseed_source_candidate
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Query the source candidate recovery state
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_reseed_source_state
+      changed_when: false
+      failed_when: >-
+        postgresql_reseed_source_state.rc != 0 or
+        postgresql_reseed_source_state.stdout | trim != 'f'
+
+    - name: Group the verified reseed source
+      ansible.builtin.group_by:
+        key: postgresql_reseed_source
+      when: postgresql_reseed_source_state.stdout | trim == 'f'
+
+    - name: Require exactly one surviving writer
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql_reseed_source', []) | length == 1
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Re-clone and rejoin the fenced former primary as a replica
+  hosts: postgresql_reseed_target
+  become: true
+  gather_facts: false
+  serial: 1
+  vars:
+    postgresql_reseed_source_address: >-
+      {{ hostvars[groups['postgresql_reseed_source'][0]].ansible_host }}
+  tasks:
+    - name: Require the runner-injected replication password
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', postgresql_replication_password_env) | length > 0
+      no_log: true
+
+    - name: Destructively replace fenced data and verify replica recovery
+      block:
+        - name: List existing data-disk contents
+          ansible.builtin.find:
+            paths: "{{ postgresql_data_mount }}"
+            file_type: any
+            hidden: true
+            recurse: false
+          register: postgresql_reseed_existing_data
+
+        - name: Remove stale fenced data one top-level entry at a time
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ postgresql_reseed_existing_data.files }}"
+          loop_control:
+            label: "{{ item.path }}"
+
+        - name: Recreate the empty PostgreSQL data directory permissions
+          ansible.builtin.file:
+            path: "{{ postgresql_data_mount }}"
+            state: directory
+            owner: postgres
+            group: postgres
+            mode: "0700"
+
+        - name: Clone the surviving writer onto the fenced stateful disk
+          ansible.builtin.command:
+            cmd: >-
+              /usr/lib/postgresql/{{ postgresql_major_version }}/bin/pg_basebackup
+              --host={{ postgresql_reseed_source_address }}
+              --port={{ postgresql_port }}
+              --username={{ postgresql_replication_user }}
+              --pgdata={{ postgresql_data_mount }}
+              --write-recovery-conf
+              --wal-method=stream
+              --checkpoint=fast
+          become: true
+          become_user: postgres
+          changed_when: true
+          environment:
+            PGPASSWORD: >-
+              {{ lookup('ansible.builtin.env', postgresql_replication_password_env) }}
+          no_log: true
+
+        - name: Start the rejoined replica
+          ansible.builtin.systemd:
+            name: "{{ postgresql_service_name | default('platform-postgresql') }}"
+            state: started
+            enabled: true
+
+        - name: Verify the rejoined node is in recovery
+          ansible.builtin.command:
+            cmd: >-
+              /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+              --no-align --tuples-only --dbname=postgres
+              --command=SELECT\ pg_is_in_recovery\(\)\;
+          become: true
+          become_user: postgres
+          register: postgresql_reseed_recovery_state
+          changed_when: false
+          failed_when: postgresql_reseed_recovery_state.stdout | trim != 't'
+
+      rescue:
+        - name: Stop PostgreSQL after an incomplete reseed
+          ansible.builtin.systemd:
+            name: "{{ postgresql_service_name | default('platform-postgresql') }}"
+            state: stopped
+
+        - name: Restore the safety fence after an incomplete reseed
+          ansible.builtin.copy:
+            dest: "{{ postgresql_data_mount }}/.platform-fenced"
+            content: |
+              Reseed did not complete. Keep this node stopped and rerun the
+              protected reseed operation after correcting the reported error.
+            owner: root
+            group: root
+            mode: "0400"
+
+        - name: Fail closed after restoring the safety fence
+          ansible.builtin.fail:
+            msg: >-
+              PostgreSQL reseed/rejoin failed. The target is stopped and fenced;
+              the surviving writer and stable endpoint were not changed.

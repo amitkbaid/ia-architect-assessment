@@ -1,0 +1,19 @@
+{{- if ne .Release.Namespace .Values.placement.customer -}}
+{{- fail (printf "release namespace %q must equal placement.customer %q" .Release.Namespace .Values.placement.customer) -}}
+{{- end -}}
+{{- $expectedReleaseName := printf "%s-%s" .Values.placement.customer .Values.placement.product -}}
+{{- if ne .Release.Name $expectedReleaseName -}}
+{{- fail (printf "release name %q must equal <customer>-<product> %q" .Release.Name $expectedReleaseName) -}}
+{{- end -}}
+{{- if gt (len .Release.Name) 63 -}}
+{{- fail "release name must be at most 63 characters so the workload Service remains a valid DNS label" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .Release.Name) -}}
+{{- fail "release name must be a lowercase DNS label" -}}
+{{- end -}}
+{{- if gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas) -}}
+{{- fail "autoscaling.minReplicas must not exceed autoscaling.maxReplicas" -}}
+{{- end -}}
+{{- if and (not .Values.serviceAccount.create) (empty .Values.serviceAccount.name) -}}
+{{- fail "serviceAccount.name is required when serviceAccount.create is false" -}}
+{{- end -}}

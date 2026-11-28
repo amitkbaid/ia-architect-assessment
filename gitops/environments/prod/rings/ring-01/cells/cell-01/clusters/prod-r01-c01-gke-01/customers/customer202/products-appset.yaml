@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: customer202-products, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels: {platform.example.com/cluster-id: prod-r01-c01-gke-01, platform.example.com/role: workload}
+          - git:
+              repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+              revision: main
+              files:
+                - path: gitops/environments/prod/rings/ring-01/cells/cell-01/clusters/prod-r01-c01-gke-01/customers/customer202/products/*.yaml
+  template:
+    metadata: {name: '{{.customer}}-{{.product}}'}
+    spec:
+      project: workloads
+      sources:
+        - repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+          targetRevision: main
+          path: helm/charts/product-backend
+          helm:
+            releaseName: '{{.customer}}-{{.product}}'
+            valueFiles:
+              - $values/helm/examples/product-a/product.yaml
+              - $values/helm/examples/product-a/environment-prod.yaml
+              - $values/helm/examples/product-a/ring-01.yaml
+              - $values/helm/examples/product-a/cell-01.yaml
+              - '$values/{{.customerValuesFile}}'
+        - {repoURL: "https://github.com/example-org/multitenant-gcp-platform.git", targetRevision: main, ref: values}
+      destination: {server: '{{.server}}', namespace: '{{.customer}}'}
+      syncPolicy: {automated: {prune: true, selfHeal: true}, syncOptions: [CreateNamespace=false]}

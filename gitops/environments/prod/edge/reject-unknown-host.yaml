@@ -1,0 +1,52 @@
+apiVersion: run.cnrm.cloud.google.com/v1beta1
+kind: RunService
+metadata:
+  name: prod-reject-unknown-host
+  namespace: kcc-edge-prod
+  annotations: {cnrm.cloud.google.com/project-id: REQUIRED_BY_APPLICATIONSET}
+spec:
+  projectRef: {external: REQUIRED_BY_APPLICATIONSET}
+  location: REQUIRED_BY_APPLICATIONSET
+  ingress: INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER
+  template:
+    revision: prod-reject-unknown-host-v1
+    maxInstanceRequestConcurrency: 80
+    scaling: {minInstanceCount: 0, maxInstanceCount: 2}
+    containers:
+      - name: reject
+        image: required.invalid/platform/reject-unknown-host@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+        ports: [{containerPort: 8080}]
+        resources: {limits: {cpu: "1", memory: 128Mi}}
+---
+apiVersion: iam.cnrm.cloud.google.com/v1beta1
+kind: IAMPolicyMember
+metadata: {name: prod-reject-unknown-host-public, namespace: kcc-edge-prod}
+spec:
+  member: allUsers
+  role: roles/run.invoker
+  resourceRef: {apiVersion: run.cnrm.cloud.google.com/v1beta1, kind: RunService, name: prod-reject-unknown-host}
+---
+apiVersion: compute.cnrm.cloud.google.com/v1beta1
+kind: ComputeRegionNetworkEndpointGroup
+metadata:
+  name: prod-reject-unknown-host
+  namespace: kcc-edge-prod
+  annotations: {cnrm.cloud.google.com/project-id: REQUIRED_BY_APPLICATIONSET}
+spec:
+  region: REQUIRED_BY_APPLICATIONSET
+  networkEndpointType: SERVERLESS
+  cloudRun: {serviceRef: {name: prod-reject-unknown-host}}
+---
+apiVersion: compute.cnrm.cloud.google.com/v1beta1
+kind: ComputeBackendService
+metadata:
+  name: prod-reject-unknown-host
+  namespace: kcc-edge-prod
+  annotations: {cnrm.cloud.google.com/project-id: REQUIRED_BY_APPLICATIONSET}
+spec:
+  location: global
+  loadBalancingScheme: EXTERNAL_MANAGED
+  protocol: HTTP
+  timeoutSec: 10
+  backend:
+    - group: {networkEndpointGroupRef: {name: prod-reject-unknown-host}}

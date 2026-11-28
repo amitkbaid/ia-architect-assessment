@@ -1,0 +1,113 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.14.0",
+  "resource_changes": [
+    {
+      "address": "module.cluster.module.cluster.google_container_cluster.primary",
+      "mode": "managed",
+      "type": "google_container_cluster",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "private_cluster_config": [
+            {
+              "enable_private_endpoint": false
+            }
+          ]
+        },
+        "after_unknown": {
+          "private_cluster_config": [
+            {
+              "enable_private_nodes": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "module.cluster.module.cluster.google_container_node_pool.pools[\"bootstrap\"]",
+      "mode": "managed",
+      "type": "google_container_node_pool",
+      "change": {
+        "actions": ["create"],
+        "after": {},
+        "after_unknown": {
+          "name": true
+        }
+      }
+    },
+    {
+      "address": "module.postgresql.google_compute_instance_template.postgresql",
+      "mode": "managed",
+      "type": "google_compute_instance_template",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "disk": [
+            {
+              "boot": true
+            }
+          ],
+          "network_interface": [{}]
+        },
+        "after_unknown": {
+          "disk": [
+            {
+              "source_image": true
+            }
+          ],
+          "network_interface": [
+            {
+              "access_config": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "module.postgresql.google_compute_region_instance_group_manager.postgresql",
+      "mode": "managed",
+      "type": "google_compute_region_instance_group_manager",
+      "change": {
+        "actions": ["create"],
+        "after": {},
+        "after_unknown": {
+          "target_size": true,
+          "stateful_disk": true,
+          "update_policy": [
+            {
+              "instance_redistribution_type": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "google_storage_bucket.terraform_state",
+      "mode": "managed",
+      "type": "google_storage_bucket",
+      "change": {
+        "actions": ["create"],
+        "after": {},
+        "after_unknown": {
+          "uniform_bucket_level_access": true,
+          "public_access_prevention": true,
+          "versioning": true
+        }
+      }
+    },
+    {
+      "address": "google_project_iam_member.unknown",
+      "mode": "managed",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": ["create"],
+        "after": {},
+        "after_unknown": {
+          "role": true,
+          "member": true
+        }
+      }
+    }
+  ]
+}

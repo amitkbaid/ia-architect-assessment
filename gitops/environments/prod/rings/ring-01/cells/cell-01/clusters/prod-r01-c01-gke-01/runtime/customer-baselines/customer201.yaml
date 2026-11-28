@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: customer201, labels: {platform.example.com/customer: customer201}}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: customer-budget, namespace: customer201}
+spec:
+  hard: {requests.cpu: "20", requests.memory: 40Gi, limits.cpu: "40", limits.memory: 80Gi, pods: "100"}
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: container-defaults, namespace: customer201}
+spec:
+  limits:
+    - type: Container
+      default: {cpu: "1", memory: 1Gi}
+      defaultRequest: {cpu: 100m, memory: 128Mi}

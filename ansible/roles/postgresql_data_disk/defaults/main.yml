@@ -1,0 +1,7 @@
+---
+postgresql_data_device: /dev/disk/by-id/google-postgres-data  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_data_mount: /var/lib/postgresql/data  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_data_fstype: ext4  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_data_mount_options: defaults,noatime  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_data_device_wait_seconds: 120  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+platform_service_user: postgres  # noqa var-naming[no-role-prefix] -- cross-role service identity

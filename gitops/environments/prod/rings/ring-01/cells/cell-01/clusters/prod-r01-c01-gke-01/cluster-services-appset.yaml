@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: prod-r01-c01-cluster-services, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels: {platform.example.com/cluster-id: prod-r01-c01-gke-01, platform.example.com/role: workload}
+          - list:
+              elements:
+                - component: customer-baselines
+                  path: gitops/environments/prod/rings/ring-01/cells/cell-01/clusters/prod-r01-c01-gke-01/runtime/customer-baselines
+                - component: mesh-routing
+                  path: gitops/environments/prod/rings/ring-01/cells/cell-01/clusters/prod-r01-c01-gke-01/runtime/mesh
+  template:
+    metadata: {name: '{{.nameNormalized}}-{{.component}}'}
+    spec:
+      project: workloads
+      source: {repoURL: "https://github.com/example-org/multitenant-gcp-platform.git", targetRevision: main, path: '{{.path}}'}
+      destination: {server: '{{.server}}', namespace: platform-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

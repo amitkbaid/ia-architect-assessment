@@ -1,0 +1,167 @@
+---
+- name: Discover live PostgreSQL roles and identify the failover target
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate manual failover inputs
+      ansible.builtin.assert:
+        that:
+          - postgresql_node_id | default('') == inventory_hostname
+          - failover_target_node_id | default('') | length > 0
+          - >-
+            failover_confirmation | default('') ==
+            'PROMOTE:' ~ postgresql_db_cluster ~ ':' ~ failover_target_node_id
+          - >-
+            postgresql_primary_dns_project_id | default('') is
+            match('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')
+          - >-
+            postgresql_primary_dns_managed_zone | default('') is
+            match('^[a-z][a-z0-9-]{0,61}[a-z0-9]$')
+          - >-
+            postgresql_primary_dns_name | default('') is
+            match('^([a-z0-9][a-z0-9-]*[.])+[a-z]{2,}[.]$')
+          - postgresql_primary_dns_ttl | default(30) | int >= 30
+          - postgresql_primary_dns_ttl | default(30) | int <= 300
+        fail_msg: >-
+          Set failover_target_node_id and confirm with
+          PROMOTE:<db_cluster>:<target-managed-instance>. This operation is
+          intentionally not automatic.
+
+    - name: Validate the private Cloud DNS zone before stopping the writer
+      ansible.builtin.command:
+        argv:
+          - gcloud
+          - dns
+          - managed-zones
+          - describe
+          - "{{ postgresql_primary_dns_managed_zone }}"
+          - "--project={{ postgresql_primary_dns_project_id }}"
+          - --format=value(name)
+      delegate_to: localhost
+      become: false
+      run_once: true  # noqa run-once[task] -- one runner-side DNS preflight is intentional
+      changed_when: false
+
+    - name: Validate Cloud DNS record-set read access before stopping the writer
+      ansible.builtin.command:
+        argv:
+          - gcloud
+          - dns
+          - record-sets
+          - list
+          - "--name={{ postgresql_primary_dns_name }}"
+          - --type=A
+          - "--zone={{ postgresql_primary_dns_managed_zone }}"
+          - "--project={{ postgresql_primary_dns_project_id }}"
+          - --format=json
+      delegate_to: localhost
+      become: false
+      run_once: true  # noqa run-once[task] -- one runner-side DNS preflight is intentional
+      changed_when: false
+
+    - name: Query PostgreSQL recovery state
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_failover_recovery_state
+      changed_when: false
+
+    - name: Group nodes by their discovered live role
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_live_{{ 'replica'
+          if postgresql_failover_recovery_state.stdout | trim == 't' else 'primary' }}
+
+    - name: Group the requested failover target
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_failover_{{ 'target'
+          if postgresql_node_id == failover_target_node_id else 'other' }}
+
+- name: Validate the two-node failover topology
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require exactly one primary and a replica target
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql', []) | length == 2
+          - >-
+            failover_target_node_id in
+            (groups['postgresql']
+            | map('extract', hostvars, 'postgresql_node_id') | list)
+          - >-
+            (groups['postgresql']
+            | map('extract', hostvars, 'postgresql_node_id') | list | unique | length) == 2
+          - groups.get('postgresql_live_primary', []) | length == 1
+          - groups.get('postgresql_live_replica', []) | length == 1
+          - groups.get('postgresql_failover_target', []) | length == 1
+          - groups['postgresql_failover_target'][0] in groups['postgresql_live_replica']
+        fail_msg: >-
+          Failover requires exactly two uniquely named managed instances, one
+          live primary, and an exact instance-name target that is the live replica.
+
+- name: Stop and fence the former primary
+  hosts: postgresql_live_primary
+  become: true
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Stop PostgreSQL on the former primary
+      ansible.builtin.systemd:
+        name: "{{ postgresql_service_name | default('platform-postgresql') }}"
+        state: stopped
+
+    - name: Persist an operator failover fence on the former primary disk
+      ansible.builtin.copy:
+        dest: "{{ postgresql_data_mount }}/.platform-fenced"
+        content: |
+          Former primary fenced by the manual failover playbook.
+          Re-seed this disk before removing this marker.
+        owner: root
+        group: root
+        mode: "0400"
+
+- name: Promote the selected replica
+  hosts: postgresql_failover_target
+  become: true
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Promote the replica with pg_ctl
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/pg_ctl
+          promote -D {{ postgresql_data_mount }} --wait
+      become: true
+      become_user: postgres
+      register: postgresql_promote_result
+      changed_when: postgresql_promote_result.rc == 0
+
+    - name: Verify the target is now writable
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_promoted_recovery_state
+      changed_when: false
+      failed_when: postgresql_promoted_recovery_state.stdout | trim != 'f'
+
+    - name: Update the stable primary endpoint after verified promotion
+      ansible.builtin.include_role:
+        name: postgresql_primary_endpoint
+      vars:
+        postgresql_primary_endpoint_address: "{{ ansible_host }}"
+        postgresql_primary_endpoint_confirmation: "{{ failover_confirmation }}"
+        postgresql_primary_endpoint_expected_confirmation: >-
+          PROMOTE:{{ postgresql_db_cluster }}:{{ failover_target_node_id }}

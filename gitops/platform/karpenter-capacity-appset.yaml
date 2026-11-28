@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: karpenter-capacity, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - key: platform.example.com/role
+              operator: In
+              values: [workload, platform]
+  template:
+    metadata:
+      name: 'karpenter-capacity-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "-1"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: gitops/catalog/workload/karpenter-chart
+        helm:
+          releaseName: karpenter-capacity
+          values: |
+            nodeClass:
+              serviceAccount: '{{index .metadata.annotations "platform.example.com/karpenter-node-gsa"}}'
+              subnetwork: '{{index .metadata.annotations "platform.example.com/subnetwork"}}'
+              podRangeNames:
+                - '{{index .metadata.annotations "platform.example.com/pod-range"}}'
+      destination: {server: '{{.server}}', namespace: karpenter-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

@@ -1,0 +1,37 @@
+---
+- name: Manage customer database owner
+  community.postgresql.postgresql_user:
+    name: "{{ customer_database.owner }}"
+    password: "{{ lookup('ansible.builtin.env', customer_database.password_env) }}"
+    role_attr_flags: LOGIN,NOCREATEDB,NOCREATEROLE,NOSUPERUSER
+    update_password: >-
+      {{ 'always' if customer_database.rotate_password | default(false) else 'on_create' }}
+    login_unix_socket: /var/run/postgresql
+    port: "{{ postgresql_port }}"
+    state: present
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Manage isolated customer database
+  community.postgresql.postgresql_db:
+    name: "{{ customer_database.database }}"
+    owner: "{{ customer_database.owner }}"
+    encoding: UTF8
+    login_unix_socket: /var/run/postgresql
+    port: "{{ postgresql_port }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Manage product schemas inside the customer database
+  community.postgresql.postgresql_schema:
+    name: "{{ item }}"
+    database: "{{ customer_database.database }}"
+    owner: "{{ customer_database.owner }}"
+    login_unix_socket: /var/run/postgresql
+    port: "{{ postgresql_port }}"
+    state: present
+  become: true
+  become_user: postgres
+  loop: "{{ customer_database.schemas | default([]) }}"

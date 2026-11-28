@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-ref-prod-r03-c06-gke-01
+  namespace: argocd
+  labels: {platform.example.com/environment: prod, platform.example.com/ring: ring-03, platform.example.com/cell: cell-06, platform.example.com/cluster-id: prod-r03-c06-gke-01}
+data: {name: prod-r03-c06-gke-01, project_id: example-prod, region: us-central1}

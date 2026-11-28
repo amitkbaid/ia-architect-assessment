@@ -1,0 +1,84 @@
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata: {name: terraform-bootstrap, namespace: runner-terraform}
+spec:
+  replicas: 1
+  template:
+    spec:
+      organization: example-org
+      ephemeral: true
+      image: summerwind/actions-runner:v2.321.0-ubuntu-22.04
+      labels: [self-hosted, linux, terraform, bootstrap]
+      serviceAccountName: terraform-bootstrap-runner
+      nodeSelector: {platform.example.com/capacity-class: application}
+      resources:
+        requests: {cpu: "1", memory: 2Gi}
+        limits: {cpu: "2", memory: 4Gi}
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata: {name: packer-vpc-connected, namespace: runner-packer}
+spec:
+  replicas: 1
+  template:
+    spec:
+      organization: example-org
+      ephemeral: true
+      image: summerwind/actions-runner:v2.321.0-ubuntu-22.04
+      labels: [self-hosted, linux, packer, vpc-connected]
+      serviceAccountName: packer-runner
+      nodeSelector: {platform.example.com/capacity-class: application}
+      resources:
+        requests: {cpu: "2", memory: 4Gi}
+        limits: {cpu: "4", memory: 8Gi}
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata: {name: ansible-nonproduction, namespace: runner-ansible-nonprod}
+spec:
+  replicas: 1
+  template:
+    spec:
+      organization: example-org
+      ephemeral: true
+      image: summerwind/actions-runner:v2.321.0-ubuntu-22.04
+      labels: [self-hosted, linux, ansible, nonproduction]
+      serviceAccountName: ansible-runner
+      nodeSelector: {platform.example.com/capacity-class: application}
+      resources:
+        requests: {cpu: "1", memory: 2Gi}
+        limits: {cpu: "2", memory: 4Gi}
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata: {name: ansible-production, namespace: runner-ansible-prod}
+spec:
+  replicas: 1
+  template:
+    spec:
+      organization: example-org
+      ephemeral: true
+      image: summerwind/actions-runner:v2.321.0-ubuntu-22.04
+      labels: [self-hosted, linux, ansible, production]
+      serviceAccountName: ansible-runner
+      nodeSelector: {platform.example.com/capacity-class: application}
+      resources:
+        requests: {cpu: "1", memory: 2Gi}
+        limits: {cpu: "2", memory: 4Gi}
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata: {name: general-ci, namespace: runner-general}
+spec:
+  replicas: 2
+  template:
+    spec:
+      organization: example-org
+      ephemeral: true
+      image: summerwind/actions-runner:v2.321.0-ubuntu-22.04
+      labels: [self-hosted, linux, general-ci]
+      serviceAccountName: general-runner
+      nodeSelector: {platform.example.com/capacity-class: application}
+      resources:
+        requests: {cpu: "1", memory: 2Gi}
+        limits: {cpu: "2", memory: 4Gi}

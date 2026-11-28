@@ -1,0 +1,3 @@
+---
+postgresql_port: 5432  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_customer_databases: []  # noqa var-naming[no-role-prefix] -- onboarding contract

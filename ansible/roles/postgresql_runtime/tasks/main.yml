@@ -1,0 +1,163 @@
+---
+- name: Read immutable image marker
+  ansible.builtin.slurp:
+    src: "{{ postgresql_image_marker }}"
+  register: postgresql_image_marker_raw
+
+- name: Decode immutable image marker
+  ansible.builtin.set_fact:
+    postgresql_image_marker_data: >-
+      {{ postgresql_image_marker_raw.content | b64decode | from_json }}
+
+- name: Verify baked PostgreSQL version and content marker
+  ansible.builtin.assert:
+    that:
+      - postgresql_image_marker_data.schema_version == '1'
+      - postgresql_image_marker_data.postgresql_major | string == postgresql_major_version | string
+      - postgresql_image_marker_data.content_version | length > 0
+      - postgresql_initial_role in ['primary', 'replica']
+    fail_msg: The attached data disk is not being configured with its expected image contract.
+
+- name: Check whether the data disk is already initialized
+  ansible.builtin.stat:
+    path: "{{ postgresql_data_mount }}/PG_VERSION"
+  register: postgresql_pg_version_file
+
+- name: Initialize a blank initial-primary data directory
+  ansible.builtin.command:
+    cmd: >-
+      /usr/lib/postgresql/{{ postgresql_major_version }}/bin/initdb
+      --data-checksums
+      --encoding=UTF8
+      --auth-host=scram-sha-256
+      --auth-local=peer
+      -D {{ postgresql_data_mount }}
+  become: true
+  become_user: postgres
+  changed_when: true
+  when:
+    - postgresql_initial_role == 'primary'
+    - not postgresql_pg_version_file.stat.exists
+
+- name: Require replication input for a blank initial replica
+  ansible.builtin.assert:
+    that:
+      - postgresql_primary_address | length > 0
+      - lookup('ansible.builtin.env', postgresql_replication_password_env) | length > 0
+    fail_msg: The runner must inject the primary address and replication password.
+  no_log: true
+  when:
+    - postgresql_initial_role == 'replica'
+    - not postgresql_pg_version_file.stat.exists
+
+- name: Clone the initial primary onto a blank replica disk
+  ansible.builtin.command:
+    cmd: >-
+      /usr/lib/postgresql/{{ postgresql_major_version }}/bin/pg_basebackup
+      --host={{ postgresql_primary_address }}
+      --port={{ postgresql_port }}
+      --username={{ postgresql_replication_user }}
+      --pgdata={{ postgresql_data_mount }}
+      --write-recovery-conf
+      --wal-method=stream
+      --checkpoint=fast
+  become: true
+  become_user: postgres
+  environment:
+    PGPASSWORD: "{{ lookup('ansible.builtin.env', postgresql_replication_password_env) }}"
+  no_log: true
+  changed_when: true
+  when:
+    - postgresql_initial_role == 'replica'
+    - not postgresql_pg_version_file.stat.exists
+
+- name: Install the dedicated PostgreSQL systemd service
+  ansible.builtin.template:
+    src: platform-postgresql.service.j2
+    dest: "/etc/systemd/system/{{ postgresql_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for platform PostgreSQL
+
+- name: Check for an operator failover fence
+  ansible.builtin.stat:
+    path: "{{ postgresql_data_mount }}/.platform-fenced"
+  register: postgresql_failover_fence
+
+- name: Refuse to start a fenced former primary
+  ansible.builtin.assert:
+    that:
+      - not postgresql_failover_fence.stat.exists
+    fail_msg: >-
+      This node was fenced during manual failover. Re-seed it from the current
+      primary before running runtime configuration again.
+
+- name: Apply pending systemd unit handler before service start
+  ansible.builtin.meta: flush_handlers
+
+- name: Render PostgreSQL runtime configuration
+  ansible.builtin.template:
+    src: postgresql.conf.j2
+    dest: "{{ postgresql_data_mount }}/postgresql.conf"
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Restart platform PostgreSQL
+
+- name: Render PostgreSQL client access configuration
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: "{{ postgresql_data_mount }}/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Reload platform PostgreSQL
+
+- name: Enable and start PostgreSQL
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service_name }}"
+    enabled: true
+    state: started
+
+- name: Apply pending PostgreSQL handlers before role creation
+  ansible.builtin.meta: flush_handlers
+
+- name: Require the runner-injected replication password on the primary
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', postgresql_replication_password_env) | length > 0
+    fail_msg: The runner must inject the replication password.
+  no_log: true
+  when: postgresql_initial_role == 'primary'
+
+- name: Create or rotate the physical replication role on the initial primary
+  community.postgresql.postgresql_user:
+    name: "{{ postgresql_replication_user }}"
+    password: "{{ lookup('ansible.builtin.env', postgresql_replication_password_env) }}"
+    role_attr_flags: LOGIN,REPLICATION
+    update_password: >-
+      {{ 'always' if postgresql_rotate_replication_password else 'on_create' }}
+    login_unix_socket: /var/run/postgresql
+    port: "{{ postgresql_port }}"
+    state: present
+  become: true
+  become_user: postgres
+  no_log: true
+  when: postgresql_initial_role == 'primary'
+
+- name: Discover the live PostgreSQL role
+  ansible.builtin.command:
+    cmd: >-
+      /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+      --no-align --tuples-only --dbname=postgres
+      --command=SELECT\ pg_is_in_recovery\(\)\;
+  become: true
+  become_user: postgres
+  register: postgresql_recovery_state
+  changed_when: false
+
+- name: Record the discovered live PostgreSQL role
+  ansible.builtin.set_fact:
+    postgresql_live_role: >-
+      {{ 'replica' if postgresql_recovery_state.stdout | trim == 't' else 'primary' }}

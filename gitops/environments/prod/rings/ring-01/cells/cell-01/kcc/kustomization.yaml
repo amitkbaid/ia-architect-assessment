@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - cloud-run-product-a.yaml
+  - public-invoker.yaml
+  - cohort-v3.yaml
+  - cohort-v4.yaml

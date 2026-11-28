@@ -1,0 +1,127 @@
+{
+  "github_workload_identity_provider": {
+    "sensitive": false,
+    "value": "projects/123456789/locations/global/workloadIdentityPools/github/providers/github"
+  },
+  "github_workload_identity_subjects": {
+    "sensitive": false,
+    "value": {
+      "terraform-plan": {
+        "identity": "terraform-plan",
+        "environment": "terraform-plan",
+        "ref": "refs/heads/main",
+        "workflow_ref": "example-org/multitenant-gcp-platform/.github/workflows/authenticated-plan.yml@refs/heads/main",
+        "subject": "repo:example-org/multitenant-gcp-platform:environment:terraform-plan",
+        "principal": "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:example-org/multitenant-gcp-platform:environment:terraform-plan"
+      },
+      "packer-image-build": {
+        "identity": "packer",
+        "environment": "packer-image-build",
+        "ref": "refs/heads/main",
+        "workflow_ref": "example-org/multitenant-gcp-platform/.github/workflows/platform-rollout.yml@refs/heads/main",
+        "subject": "repo:example-org/multitenant-gcp-platform:environment:packer-image-build",
+        "principal": "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:example-org/multitenant-gcp-platform:environment:packer-image-build"
+      },
+      "platform-bootstrap": {
+        "identity": "bootstrap-runner",
+        "environment": "platform-bootstrap",
+        "ref": "refs/heads/main",
+        "workflow_ref": "example-org/multitenant-gcp-platform/.github/workflows/platform-rollout.yml@refs/heads/main",
+        "subject": "repo:example-org/multitenant-gcp-platform:environment:platform-bootstrap",
+        "principal": "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:example-org/multitenant-gcp-platform:environment:platform-bootstrap"
+      },
+      "ansible-nonproduction": {
+        "identity": "ansible",
+        "environment": "ansible-nonproduction",
+        "ref": "refs/heads/main",
+        "workflow_ref": "example-org/multitenant-gcp-platform/.github/workflows/platform-rollout.yml@refs/heads/main",
+        "subject": "repo:example-org/multitenant-gcp-platform:environment:ansible-nonproduction",
+        "principal": "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:example-org/multitenant-gcp-platform:environment:ansible-nonproduction"
+      },
+      "ansible-production": {
+        "identity": "ansible",
+        "environment": "ansible-production",
+        "ref": "refs/heads/main",
+        "workflow_ref": "example-org/multitenant-gcp-platform/.github/workflows/platform-rollout.yml@refs/heads/main",
+        "subject": "repo:example-org/multitenant-gcp-platform:environment:ansible-production",
+        "principal": "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:example-org/multitenant-gcp-platform:environment:ansible-production"
+      }
+    }
+  },
+  "controller_service_accounts": {
+    "sensitive": false,
+    "value": {
+      "external-dns": "external-dns@example-platform.iam.gserviceaccount.com",
+      "config-connector": "config-connector@example-platform.iam.gserviceaccount.com",
+      "bootstrap-runner": "bootstrap-runner@example-platform.iam.gserviceaccount.com",
+      "terraform-plan": "terraform-plan@example-platform.iam.gserviceaccount.com",
+      "packer": "packer@example-platform.iam.gserviceaccount.com",
+      "ansible": "ansible@example-platform.iam.gserviceaccount.com",
+      "gke-bootstrap": "gke-bootstrap@example-platform.iam.gserviceaccount.com"
+    }
+  },
+  "controller_workload_identities": {
+    "sensitive": false,
+    "value": {
+      "external-dns": {
+        "identity": "external-dns",
+        "service_account_email": "external-dns@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "external-dns",
+        "kubernetes_name": "external-dns",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[external-dns/external-dns]"
+      },
+      "config-connector": {
+        "identity": "config-connector",
+        "service_account_email": "config-connector@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "cnrm-system",
+        "kubernetes_name": "cnrm-controller-manager",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[cnrm-system/cnrm-controller-manager]"
+      },
+      "terraform-bootstrap-runner": {
+        "identity": "bootstrap-runner",
+        "service_account_email": "bootstrap-runner@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "runner-terraform",
+        "kubernetes_name": "terraform-bootstrap-runner",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[runner-terraform/terraform-bootstrap-runner]"
+      },
+      "packer-runner": {
+        "identity": "packer",
+        "service_account_email": "packer@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "runner-packer",
+        "kubernetes_name": "packer-runner",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[runner-packer/packer-runner]"
+      },
+      "ansible-nonprod-runner": {
+        "identity": "ansible",
+        "service_account_email": "ansible@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "runner-ansible-nonprod",
+        "kubernetes_name": "ansible-runner",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[runner-ansible-nonprod/ansible-runner]"
+      },
+      "ansible-prod-runner": {
+        "identity": "ansible",
+        "service_account_email": "ansible@example-platform.iam.gserviceaccount.com",
+        "kubernetes_namespace": "runner-ansible-prod",
+        "kubernetes_name": "ansible-runner",
+        "workload_identity_member": "serviceAccount:example-platform.svc.id.goog[runner-ansible-prod/ansible-runner]"
+      }
+    }
+  },
+  "dns_zones": {
+    "sensitive": false,
+    "value": {
+      "public": {"project_id": "example-network-host", "name": "product-public", "dns_name": "example.com.", "visibility": "public"},
+      "private": {"project_id": "example-network-host", "name": "platform-internal", "dns_name": "internal.", "visibility": "private", "network": "https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared"}
+    }
+  },
+  "packer_network_interface": {
+    "sensitive": false,
+    "value": {
+      "network_project_id": "example-network-host",
+      "subnetwork": "platform-shared-platform",
+      "subnetwork_self_link": "https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-platform",
+      "runner_ssh_source_cidrs": ["10.10.0.0/24"],
+      "builder_service_account_email": "packer@example-platform.iam.gserviceaccount.com"
+    }
+  }
+}

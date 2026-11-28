@@ -1,0 +1,20 @@
+{
+  "runtime_interface": {
+    "sensitive": false,
+    "value": {
+      "data_device_name": "postgres-data",
+      "data_device_path": "/dev/disk/by-id/google-postgres-data",
+      "postgresql_replication_cidrs": ["10.10.64.0/20"],
+      "postgresql_client_cidrs": ["10.24.0.0/16"],
+      "postgresql_runner_ssh_cidrs": ["10.10.0.0/24"],
+      "postgresql_target_tag": "postgresql-prod",
+      "postgresql_primary_dns_project_id": "example-network-host",
+      "postgresql_primary_dns_managed_zone": "platform-internal",
+      "postgresql_primary_dns_name": "postgres-primary.prod.internal.",
+      "update_policy_type": "OPPORTUNISTIC",
+      "replacement_method": "RECREATE",
+      "node_id_source": "gce-instance-name",
+      "target_size": 2
+    }
+  }
+}

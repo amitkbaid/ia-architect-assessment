@@ -1,0 +1,72 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-actions-runner-controller
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  project: platform
+  source:
+    repoURL: https://actions-runner-controller.github.io/actions-runner-controller
+    chart: actions-runner-controller
+    targetRevision: 0.23.7
+    helm:
+      releaseName: actions-runner-controller
+      valuesObject:
+        authSecret: {create: false, name: arc-github-app}
+        scope: {singleNamespace: false}
+        nodeSelector: {platform.example.com/capacity-class: application}
+        resources:
+          requests: {cpu: 200m, memory: 256Mi}
+          limits: {cpu: "1", memory: 512Mi}
+  destination: {server: "https://kubernetes.default.svc", namespace: runner-system}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: platform-isolated-runner-pools, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/role: platform}
+  template:
+    metadata:
+      name: 'isolated-runner-pools-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "1"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: gitops/platform/runners
+        kustomize:
+          patches:
+            - target: {kind: ServiceAccount, name: terraform-bootstrap-runner, namespace: runner-terraform}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/iam.gke.io~1gcp-service-account
+                  value: '{{index .metadata.annotations "platform.example.com/terraform-bootstrap-runner-gsa"}}'
+            - target: {kind: ServiceAccount, name: packer-runner, namespace: runner-packer}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/iam.gke.io~1gcp-service-account
+                  value: '{{index .metadata.annotations "platform.example.com/packer-runner-gsa"}}'
+            - target: {kind: ServiceAccount, name: ansible-runner, namespace: runner-ansible-nonprod}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/iam.gke.io~1gcp-service-account
+                  value: '{{index .metadata.annotations "platform.example.com/ansible-nonprod-runner-gsa"}}'
+            - target: {kind: ServiceAccount, name: ansible-runner, namespace: runner-ansible-prod}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/iam.gke.io~1gcp-service-account
+                  value: '{{index .metadata.annotations "platform.example.com/ansible-prod-runner-gsa"}}'
+      destination: {server: '{{.server}}', namespace: runner-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

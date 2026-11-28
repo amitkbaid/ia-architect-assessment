@@ -1,0 +1,146 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nonproduction-edge-placeholders
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - environment: dev
+          - environment: stage
+          - environment: uat
+  template:
+    metadata:
+      name: 'edge-{{.environment}}'
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: 'gitops/environments/{{.environment}}/edge'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'kcc-edge-{{.environment}}'
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: production-edge-infrastructure
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            platform.example.com/environment: prod
+            platform.example.com/role: workload
+            platform.example.com/edge-owner: "true"
+  template:
+    metadata:
+      name: edge-prod-infrastructure
+      annotations: {argocd.argoproj.io/sync-wave: "8"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: gitops/environments/prod/edge
+        kustomize:
+          patches:
+            - target: {kind: Namespace, name: kcc-edge-prod}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/cnrm.cloud.google.com~1project-id
+                  value: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+            - target: {kind: RunService}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/projectRef/external, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/location, value: '{{index .metadata.annotations "platform.example.com/region"}}'}
+                - {op: replace, path: /spec/template/containers/0/image, value: '{{index .metadata.annotations "platform.example.com/region"}}-docker.pkg.dev/{{index .metadata.annotations "platform.example.com/project-id"}}/platform/reject-unknown-host@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'}
+            - target: {kind: ComputeRegionNetworkEndpointGroup}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/region, value: '{{index .metadata.annotations "platform.example.com/region"}}'}
+            - target: {kind: ComputeBackendService}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+            - target: {kind: ComputeURLMap}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+            - target: {kind: ComputeTargetHTTPSProxy}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/certificateMapRef/external, value: '{{index .metadata.annotations "platform.example.com/edge-certificate-map-ref"}}'}
+            - target: {kind: ComputeAddress}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+            - target: {kind: ComputeForwardingRule}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+            - target: {kind: IAMPolicyMember}
+              patch: |-
+                - op: add
+                  path: /metadata/annotations
+                  value:
+                    cnrm.cloud.google.com/project-id: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: kcc-edge-prod
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: production-edge-dns
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            platform.example.com/environment: prod
+            platform.example.com/role: workload
+            platform.example.com/edge-owner: "true"
+            platform.example.com/edge-address-ready: "true"
+  template:
+    metadata:
+      name: edge-prod-dns
+      annotations: {argocd.argoproj.io/sync-wave: "9"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: gitops/environments/prod/edge/dns
+        kustomize:
+          patches:
+            - target: {kind: Namespace, name: kcc-edge-prod}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/cnrm.cloud.google.com~1project-id
+                  value: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+            - target: {kind: DNSEndpoint, name: prod-product-wildcards}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/platform.example.com~1public-dns-project-id, value: '{{index .metadata.annotations "platform.example.com/public-dns-project-id"}}'}
+                - {op: replace, path: /metadata/annotations/platform.example.com~1public-dns-zone, value: '{{index .metadata.annotations "platform.example.com/public-dns-zone"}}'}
+                - {op: replace, path: /spec/endpoints/0/dnsName, value: '{{index .metadata.annotations "platform.example.com/edge-product-a-wildcard"}}'}
+                - {op: replace, path: /spec/endpoints/0/targets/0, value: '{{index .metadata.annotations "platform.example.com/edge-load-balancer-ip"}}'}
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: kcc-edge-prod
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

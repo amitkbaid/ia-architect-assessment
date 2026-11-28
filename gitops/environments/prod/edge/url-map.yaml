@@ -1,0 +1,26 @@
+apiVersion: compute.cnrm.cloud.google.com/v1beta1
+kind: ComputeURLMap
+metadata:
+  name: prod-products
+  namespace: kcc-edge-prod
+  annotations: {cnrm.cloud.google.com/project-id: REQUIRED_BY_APPLICATIONSET}
+spec:
+  location: global
+  defaultService:
+    backendServiceRef: {name: prod-reject-unknown-host}
+  hostRule:
+    - hosts:
+        - customer001.product-a.example.com
+        - customer002.product-a.example.com
+        - customer201.product-a.example.com
+      pathMatcher: prod-r01-c01-product-a-v3
+    - hosts:
+        - customer202.product-a.example.com
+      pathMatcher: prod-r01-c01-product-a-v4
+  pathMatcher:
+    - name: prod-r01-c01-product-a-v3
+      defaultService:
+        backendServiceRef: {name: prod-r01-c01-product-a-v3, namespace: kcc-prod-r01-c01}
+    - name: prod-r01-c01-product-a-v4
+      defaultService:
+        backendServiceRef: {name: prod-r01-c01-product-a-v4, namespace: kcc-prod-r01-c01}

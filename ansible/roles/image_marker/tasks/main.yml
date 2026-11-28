@@ -1,0 +1,16 @@
+---
+- name: Create platform metadata directory
+  ansible.builtin.file:
+    path: "{{ image_marker_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write immutable image content marker
+  ansible.builtin.template:
+    src: image-build.json.j2
+    dest: "{{ image_marker_path }}"
+    owner: root
+    group: root
+    mode: "0444"

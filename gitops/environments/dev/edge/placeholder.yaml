@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: dev-edge-on-demand, namespace: kcc-edge-dev}
+data: {status: "No dev customer host cohorts are instantiated in this example."}

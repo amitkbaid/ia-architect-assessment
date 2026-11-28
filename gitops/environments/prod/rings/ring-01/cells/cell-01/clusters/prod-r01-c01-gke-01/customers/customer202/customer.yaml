@@ -1,0 +1,7 @@
+customer: customer202
+environment: prod
+ring: ring-01
+cell: cell-01
+clusterId: prod-r01-c01-gke-01
+capacityClass: application
+controlPath: gitops/environments/prod/rings/ring-01/cells/cell-01/clusters/prod-r01-c01-gke-01/customers/customer202

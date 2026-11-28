@@ -1,0 +1,24 @@
+---
+plugin: google.cloud.gcp_compute
+projects:
+  - "{{ lookup('env', 'GCP_PROJECT_ID') }}"
+auth_kind: application
+hostnames:
+  - name
+compose:
+  ansible_host: networkInterfaces[0].networkIP
+  postgresql_node_id: name
+  postgresql_environment: labels.environment
+  postgresql_db_cluster: labels.db_cluster
+filters:
+  - status = RUNNING
+  - labels.component = postgresql
+  - "labels.environment = {{ lookup('env', 'GCP_ENVIRONMENT') }}"
+  - "labels.db_cluster = {{ lookup('env', 'GCP_DB_CLUSTER') }}"
+keyed_groups:
+  - key: labels.environment
+    prefix: env
+  - key: labels.db_cluster
+    prefix: db_cluster
+groups:
+  postgresql: labels.component == 'postgresql'

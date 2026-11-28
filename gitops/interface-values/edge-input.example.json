@@ -1,0 +1,3 @@
+{
+  "certificate_map_ref": "projects/acme-prod-example/locations/global/certificateMaps/prod-products-managed"
+}

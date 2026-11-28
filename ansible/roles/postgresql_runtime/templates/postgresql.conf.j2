@@ -1,0 +1,9 @@
+data_directory = '{{ postgresql_data_mount }}'
+hba_file = '{{ postgresql_data_mount }}/pg_hba.conf'
+ident_file = '{{ postgresql_data_mount }}/pg_ident.conf'
+listen_addresses = '*'
+port = {{ postgresql_port }}
+unix_socket_directories = '/var/run/postgresql'
+{% for setting, value in postgresql_runtime_settings | dictsort %}
+{{ setting }} = '{{ value }}'
+{% endfor %}

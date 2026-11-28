@@ -1,0 +1,16 @@
+placement:
+  environment: prod
+
+replicaCount: 3
+
+configuration:
+  data:
+    LOG_LEVEL: warn
+    ENVIRONMENT: prod
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 70
+

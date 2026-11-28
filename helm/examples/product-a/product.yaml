@@ -1,0 +1,23 @@
+placement:
+  product: product-a
+
+image:
+  repository: us-docker.pkg.dev/example-platform/products/product-a-backend
+
+service:
+  port: 80
+  targetPort: 8080
+
+configuration:
+  data:
+    LOG_LEVEL: info
+    PRODUCT_MODE: multi-tenant
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+

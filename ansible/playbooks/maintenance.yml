@@ -1,0 +1,47 @@
+---
+- name: Discover live PostgreSQL roles for ordered maintenance
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Query PostgreSQL recovery state
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_maintenance_recovery_state
+      changed_when: false
+
+    - name: Create live-role maintenance groups
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_live_{{ 'replica'
+          if postgresql_maintenance_recovery_state.stdout | trim == 't' else 'primary' }}
+
+    - name: Require one primary before ordered maintenance
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql_live_primary', []) | length == 1
+        fail_msg: Ordered maintenance requires exactly one discovered primary.
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Maintain PostgreSQL replicas first
+  hosts: postgresql_live_replica
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: postgresql_maintenance
+
+- name: Maintain the PostgreSQL primary last
+  hosts: postgresql_live_primary
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: postgresql_maintenance

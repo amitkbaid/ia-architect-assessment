@@ -1,0 +1,20 @@
+---
+- name: Validate customer database definitions
+  ansible.builtin.assert:
+    that:
+      - postgresql_customer_databases | length > 0
+      - item.customer_id is match('^[a-z][a-z0-9_-]{2,31}$')
+      - item.database is match('^[a-z][a-z0-9_]{2,62}$')
+      - item.owner is match('^[a-z][a-z0-9_]{2,62}$')
+      - item.password_env is match('^[A-Z][A-Z0-9_]+$')
+      - lookup('ansible.builtin.env', item.password_env) | length > 0
+    fail_msg: Customer database metadata is invalid or its runner secret is absent.
+  no_log: true
+  loop: "{{ postgresql_customer_databases }}"
+
+- name: Manage each customer database and owner
+  ansible.builtin.include_tasks: manage_customer.yml
+  loop: "{{ postgresql_customer_databases }}"
+  loop_control:
+    loop_var: customer_database
+    label: "{{ customer_database.customer_id }}"

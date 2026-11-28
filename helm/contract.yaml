@@ -1,0 +1,49 @@
+contractVersion: v2
+chart:
+  path: helm/charts/product-backend
+  dependency: helm/charts/platform-library
+  valuesSchema: helm/charts/product-backend/values.schema.json
+release:
+  boundary: one-customer-product
+  nameTemplate: "<customer>-<product>"
+  destinationNamespaceValue: placement.customer
+workloadService:
+  nameTemplate: "<customer>-<product>"
+  namespaceValue: placement.customer
+  dnsTemplate: "<customer>-<product>.<customer>.svc.cluster.local"
+  portValue: service.port
+placementValues:
+  - placement.environment
+  - placement.ring
+  - placement.cell
+  - placement.clusterId
+  - placement.customer
+  - placement.product
+immutableReleaseValues:
+  - release.version
+  - image.repository
+  - image.digest
+valueLayers:
+  - product
+  - environment
+  - ring
+  - cell
+  - customer-product
+karpenterSelector:
+  label: platform.example.com/capacity-class
+  valuePath: scheduling.capacityClass
+validation:
+  command: bash helm/verify.sh
+  expectedExamples:
+    - release: customer201-product-a
+      namespace: customer201
+      serviceName: customer201-product-a
+      serviceDNS: customer201-product-a.customer201.svc.cluster.local
+      version: 4.2.0
+      digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    - release: customer202-product-a
+      namespace: customer202
+      serviceName: customer202-product-a
+      serviceDNS: customer202-product-a.customer202.svc.cluster.local
+      version: 4.1.3
+      digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

@@ -1,0 +1,75 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Platform controllers, edge resources, and Argo hierarchy only
+  sourceRepos:
+    - https://github.com/example-org/multitenant-gcp-platform.git
+    - ghcr.io/karpenter-gcp/karpenter-provider-gcp/charts/*
+    - https://kubernetes-sigs.github.io/external-dns/
+    - https://istio-release.storage.googleapis.com/charts
+    - https://actions-runner-controller.github.io/actions-runner-controller
+  destinations:
+    - namespace: argocd
+      server: https://kubernetes.default.svc
+    - namespace: 'kcc-*'
+      server: https://kubernetes.default.svc
+    - namespace: 'runner-*'
+      server: https://kubernetes.default.svc
+    - namespace: external-dns
+      server: '*'
+    - namespace: istio-system
+      server: '*'
+    - namespace: platform-system
+      server: '*'
+    - namespace: karpenter-system
+      server: '*'
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: workloads
+  namespace: argocd
+spec:
+  description: Customer namespaces, products, quotas, and mesh routes
+  sourceRepos:
+    - https://github.com/example-org/multitenant-gcp-platform.git
+  destinations:
+    - namespace: 'customer*'
+      server: '*'
+    - namespace: istio-system
+      server: '*'
+    - namespace: platform-system
+      server: '*'
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: ConfigMap
+    - group: ''
+      kind: LimitRange
+    - group: ''
+      kind: ResourceQuota
+    - group: ''
+      kind: Secret
+    - group: ''
+      kind: Service
+    - group: ''
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.istio.io
+      kind: Gateway
+    - group: networking.istio.io
+      kind: VirtualService

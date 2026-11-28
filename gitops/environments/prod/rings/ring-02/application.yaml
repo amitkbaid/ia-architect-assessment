@@ -1,0 +1,8 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: prod-ring-02, namespace: argocd, annotations: {argocd.argoproj.io/sync-wave: "20"}}
+spec:
+  project: platform
+  source: {repoURL: "https://github.com/example-org/multitenant-gcp-platform.git", targetRevision: main, path: gitops/environments/prod/rings/ring-02}
+  destination: {server: "https://kubernetes.default.svc", namespace: argocd}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}

@@ -1,0 +1,24 @@
+{
+  "builds": [
+    {
+      "name": "postgresql.googlecompute.postgresql",
+      "builder_type": "googlecompute",
+      "build_time": 1795478400,
+      "files": null,
+      "artifact_id": "acme-platform-example/platform-postgresql-16-v20261124-01",
+      "packer_run_uuid": "00000000-0000-4000-8000-000000000001",
+      "custom_data": {
+        "build_id": "build-0001",
+        "content_version": "v20261124-1042-1",
+        "image_family": "platform-postgresql-16",
+        "image_name": "platform-postgresql-16-v20261124-01",
+        "image_project_id": "acme-platform-example",
+        "image_self_link": "projects/acme-platform-example/global/images/platform-postgresql-16-v20261124-01",
+        "postgresql_major": "16",
+        "schema_version": "1",
+        "source_commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    }
+  ],
+  "last_run_uuid": "00000000-0000-4000-8000-000000000001"
+}

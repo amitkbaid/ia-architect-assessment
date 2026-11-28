@@ -1,0 +1,52 @@
+# Terraform runtime data. Dependency locks remain tracked.
+**/.terraform/**
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+tfplan.json
+crash.log
+crash.*.log
+*.auto.tfvars
+*.auto.tfvars.json
+*.tfvars
+!*.tfvars.example
+terraform.rc
+.terraformrc
+
+# Packer build artifacts. The sanitized example manifest remains tracked.
+**/packer-manifest.json
+**/packer-manifest.json.sha256
+packer/**/output/
+*.pkrvars.hcl
+!example.pkrvars.hcl
+
+# Ansible local/runtime material.
+ansible/.collections/
+*.retry
+known_hosts
+
+# Credentials, local environment, and cluster access material.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*kubeconfig*
+application_default_credentials.json
+gha-creds-*.json
+
+# Editor, operating-system, and local test output.
+.DS_Store
+.idea/
+.vscode/
+.pytest_cache/
+__pycache__/
+*.pyc
+.coverage
+coverage.xml
+dist/
+build/
+tmp/

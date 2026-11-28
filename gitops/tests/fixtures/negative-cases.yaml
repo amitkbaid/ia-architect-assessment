@@ -1,0 +1,13 @@
+cases:
+  - name: duplicate-placement
+    mutation: duplicate_placement
+    expectedCode: duplicate_customer_placement
+  - name: invalid-cluster-tuple
+    mutation: invalid_cluster_tuple
+    expectedCode: invalid_cluster_tuple
+  - name: over-capacity-cell
+    mutation: over_capacity
+    expectedCode: cell_capacity_exceeded
+  - name: duplicate-host-cohort
+    mutation: duplicate_cohort
+    expectedCode: invalid_host_cohort_count

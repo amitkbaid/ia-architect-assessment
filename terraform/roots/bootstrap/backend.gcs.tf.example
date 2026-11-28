@@ -1,0 +1,7 @@
+# After the first local apply, rename this file to backend.tf and migrate state:
+# terraform init -migrate-state -backend-config="bucket=YOUR_STATE_BUCKET"
+terraform {
+  backend "gcs" {
+    prefix = "terraform/roots/bootstrap"
+  }
+}

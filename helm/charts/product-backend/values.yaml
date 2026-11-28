@@ -1,0 +1,80 @@
+platform-library: {}
+
+placement:
+  environment: dev
+  ring: ring-01
+  cell: cell-01
+  clusterId: dev-r01-c01-gke-01
+  customer: customer000
+  product: product-a
+
+release:
+  version: 1.0.0
+
+image:
+  repository: us-docker.pkg.dev/example-platform/products/product-a-backend
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+service:
+  port: 80
+  targetPort: 8080
+
+configuration:
+  version: config-v1
+  mountPath: /etc/product/config
+  data:
+    LOG_LEVEL: info
+
+secretReference:
+  name: customer000-product-a-runtime
+  mountPath: /var/run/secrets/product
+
+database:
+  schema: product_a
+  secretRef: customer000-product-a-database
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+scheduling:
+  capacityClass: application
+  topologySpread:
+    enabled: true
+    maxSkew: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+monitoring:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    path: /metrics
+
+migration:
+  enabled: false
+  serviceAccountName: default
+  command:
+    - /app/migrate
+  args:
+    - up

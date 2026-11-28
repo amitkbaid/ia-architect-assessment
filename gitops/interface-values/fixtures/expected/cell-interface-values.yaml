@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: terraform-interface-values, namespace: argocd}
+data:
+  clusterId: prod-r01-c01-gke-01
+  projectId: example-prod
+  region: us-central1
+  networkProjectId: example-network-host
+  networkSelfLink: https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared
+  subnetworkSelfLink: https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-prod
+  cloudRunRuntimeServiceAccountEmail: cloud-run-runtime@example-prod.iam.gserviceaccount.com
+  configConnectorServiceAccountEmail: gke-gitops@example-prod.iam.gserviceaccount.com
+  configConnectorKsaNamespace: cnrm-system
+  configConnectorKsaName: cnrm-controller-manager
+  publicDnsProjectId: example-network-host
+  publicDnsZoneName: product-public
+  publicDnsSuffix: example.com.
+  privateDnsProjectId: example-network-host
+  privateDnsZoneName: platform-internal
+  privateDnsSuffix: internal.
+  privateDnsNetwork: https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared
+  privateGatewayFqdn: mesh-gateway.cell-01.prod.internal.
+  privateGatewayBaseUrl: http://mesh-gateway.cell-01.prod.internal./product-a/api

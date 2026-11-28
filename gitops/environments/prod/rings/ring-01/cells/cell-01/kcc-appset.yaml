@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: prod-r01-c01-cloud-run, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            platform.example.com/cluster-id: prod-r01-c01-gke-01
+            platform.example.com/role: workload
+  template:
+    metadata: {name: prod-r01-c01-cloud-run}
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/example-org/multitenant-gcp-platform.git
+        targetRevision: main
+        path: gitops/environments/prod/rings/ring-01/cells/cell-01/kcc
+        kustomize:
+          patches:
+            - target: {kind: Namespace, name: kcc-prod-r01-c01}
+              patch: |-
+                - op: replace
+                  path: /metadata/annotations/cnrm.cloud.google.com~1project-id
+                  value: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+            - target: {kind: RunService, name: prod-r01-c01-product-a}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/projectRef/external, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/location, value: '{{index .metadata.annotations "platform.example.com/region"}}'}
+                - {op: replace, path: /spec/template/serviceAccountRef/external, value: '{{index .metadata.annotations "platform.example.com/cloud-run-runtime-gsa"}}'}
+                - {op: replace, path: /spec/template/containers/0/image, value: '{{index .metadata.annotations "platform.example.com/region"}}-docker.pkg.dev/{{index .metadata.annotations "platform.example.com/project-id"}}/products/product-a-frontend@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}
+                - {op: replace, path: /spec/template/vpcAccess/networkInterfaces/0/networkRef/external, value: '{{index .metadata.annotations "platform.example.com/network"}}'}
+                - {op: replace, path: /spec/template/vpcAccess/networkInterfaces/0/subnetworkRef/external, value: '{{index .metadata.annotations "platform.example.com/subnetwork"}}'}
+                - {op: replace, path: /spec/template/containers/0/env/0/value, value: 'http://{{index .metadata.annotations "platform.example.com/private-gateway-fqdn"}}/product-a/api'}
+            - target: {kind: ComputeRegionNetworkEndpointGroup}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+                - {op: replace, path: /spec/region, value: '{{index .metadata.annotations "platform.example.com/region"}}'}
+            - target: {kind: ComputeBackendService}
+              patch: |-
+                - {op: replace, path: /metadata/annotations/cnrm.cloud.google.com~1project-id, value: '{{index .metadata.annotations "platform.example.com/project-id"}}'}
+            - target: {kind: IAMPolicyMember}
+              patch: |-
+                - op: add
+                  path: /metadata/annotations
+                  value:
+                    cnrm.cloud.google.com/project-id: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+      destination: {server: "https://kubernetes.default.svc", namespace: kcc-prod-r01-c01}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

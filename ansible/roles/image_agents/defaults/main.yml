@@ -1,0 +1,13 @@
+---
+# Debian GCE images expose the Google guest-agent package repository. The Ops
+# Agent repository is installed with Google's documented installer and the
+# agent package itself is pinned to an exact version.
+image_agent_packages:  # noqa var-naming[no-role-prefix] -- accepted image-build contract
+  - google-guest-agent
+ops_agent_install_script_url: >-  # noqa var-naming[no-role-prefix] -- accepted image-build contract
+  https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
+ops_agent_install_script_path: /usr/local/src/add-google-cloud-ops-agent-repo.sh  # noqa var-naming[no-role-prefix] -- accepted image-build contract
+ops_agent_version: 2.44.0  # noqa var-naming[no-role-prefix] -- accepted image-build contract
+image_agent_services:  # noqa var-naming[no-role-prefix] -- accepted image-build contract
+  - google-guest-agent
+  - google-cloud-ops-agent

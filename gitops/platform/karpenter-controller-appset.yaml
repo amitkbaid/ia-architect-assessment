@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: karpenter-controllers, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - key: platform.example.com/role
+              operator: In
+              values: [workload, platform]
+  template:
+    metadata:
+      name: 'karpenter-controller-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "-2"}
+    spec:
+      project: platform
+      source:
+        repoURL: ghcr.io/karpenter-gcp/karpenter-provider-gcp/charts
+        chart: karpenter
+        targetRevision: 0.8.3
+        helm:
+          releaseName: karpenter
+          values: |
+            credentials:
+              enabled: false
+            serviceAccount:
+              create: true
+              name: karpenter
+              annotations:
+                iam.gke.io/gcp-service-account: '{{index .metadata.annotations "platform.example.com/karpenter-controller-gsa"}}'
+            controller:
+              settings:
+                projectID: '{{index .metadata.annotations "platform.example.com/project-id"}}'
+                clusterName: '{{index .metadata.labels "platform.example.com/cluster-id"}}'
+                clusterLocation: '{{index .metadata.annotations "platform.example.com/region"}}'
+                defaultNodepoolServiceAccount: '{{index .metadata.annotations "platform.example.com/karpenter-node-gsa"}}'
+                defaultNodePoolTemplateName: karpenter-bootstrap
+              resources:
+                requests: {cpu: 500m, memory: 512Mi}
+                limits: {cpu: "1", memory: 1Gi}
+            nodeSelector:
+              cloud.google.com/gke-nodepool: karpenter-bootstrap
+            tolerations:
+              - key: CriticalAddonsOnly
+                operator: Exists
+                effect: NoSchedule
+              - key: platform.example.com/bootstrap
+                operator: Equal
+                value: "true"
+                effect: NoSchedule
+      destination: {server: '{{.server}}', namespace: karpenter-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]

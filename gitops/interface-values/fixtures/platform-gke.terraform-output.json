@@ -1,0 +1,24 @@
+{
+  "cluster_registration": {
+    "sensitive": false,
+    "value": {"name": "platform-gke", "project_id": "example-platform", "region": "us-central1", "environment": "platform", "ring": "platform", "cell": "platform"}
+  },
+  "cluster_interface": {
+    "sensitive": false,
+    "value": {
+      "name": "platform-gke",
+      "project_id": "example-platform",
+      "region": "us-central1",
+      "workload_identity_pool": "example-platform.svc.id.goog",
+      "bootstrap_node_pool_name": "karpenter-bootstrap",
+      "karpenter_controller_service_account_email": "karpenter-controller@example-platform.iam.gserviceaccount.com",
+      "karpenter_node_service_account_email": "gke-bootstrap@example-platform.iam.gserviceaccount.com",
+      "external_dns_service_account_email": null,
+      "pod_range_names": ["platform-gke-pods"],
+      "private_nodes": true,
+      "private_control_plane": false,
+      "network": "https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared",
+      "subnetwork": "https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-platform"
+    }
+  }
+}

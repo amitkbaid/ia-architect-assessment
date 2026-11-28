@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-system, labels: {platform.example.com/runner-boundary: controller}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-terraform, labels: {platform.example.com/runner-boundary: terraform-bootstrap}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-packer, labels: {platform.example.com/runner-boundary: packer-vpc}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-ansible-nonprod, labels: {platform.example.com/runner-boundary: ansible-nonproduction}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-ansible-prod, labels: {platform.example.com/runner-boundary: ansible-production}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: runner-general, labels: {platform.example.com/runner-boundary: general-ci}}

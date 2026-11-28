@@ -1,0 +1,106 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: mesh-base, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/role: workload}
+  template:
+    metadata:
+      name: 'mesh-base-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "-3"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://istio-release.storage.googleapis.com/charts
+        chart: base
+        targetRevision: 1.32.0
+        helm: {releaseName: istio-base}
+      destination: {server: '{{.server}}', namespace: istio-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: mesh-control-planes, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/role: workload}
+  template:
+    metadata:
+      name: 'mesh-control-plane-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "-2"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://istio-release.storage.googleapis.com/charts
+        chart: istiod
+        targetRevision: 1.32.0
+        helm:
+          releaseName: istiod
+          valuesObject:
+            profile: default
+            pilot:
+              nodeSelector: {platform.example.com/capacity-class: application}
+              resources:
+                requests: {cpu: 250m, memory: 512Mi}
+                limits: {cpu: "1", memory: 1Gi}
+            global:
+              platform: gke
+      destination: {server: '{{.server}}', namespace: istio-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: cell-mesh-gateways, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/role: workload}
+  template:
+    metadata:
+      name: 'cell-mesh-gateway-{{.nameNormalized}}'
+      annotations: {argocd.argoproj.io/sync-wave: "-1"}
+    spec:
+      project: platform
+      source:
+        repoURL: https://istio-release.storage.googleapis.com/charts
+        chart: gateway
+        targetRevision: 1.32.0
+        helm:
+          releaseName: cell-gateway
+          valuesObject:
+            name: cell-gateway
+            selectorLabels: {asm-ingress: cell-gateway}
+            labels: {platform.example.com/component: cell-gateway}
+            nodeSelector: {platform.example.com/capacity-class: application}
+            resources:
+              requests: {cpu: 200m, memory: 256Mi}
+              limits: {cpu: "1", memory: 512Mi}
+            autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 6}
+            service:
+              type: LoadBalancer
+              annotations:
+                networking.gke.io/load-balancer-type: Internal
+                networking.gke.io/internal-load-balancer-allow-global-access: "false"
+                external-dns.alpha.kubernetes.io/hostname: '{{index .metadata.annotations "platform.example.com/private-gateway-fqdn"}}'
+              ports:
+                - {name: status-port, port: 15021, protocol: TCP, targetPort: 15021}
+                - {name: http, port: 80, protocol: TCP, targetPort: 80}
+      destination: {server: '{{.server}}', namespace: istio-system}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true]

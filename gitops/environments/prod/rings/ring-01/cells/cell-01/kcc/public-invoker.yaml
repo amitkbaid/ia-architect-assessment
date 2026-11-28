@@ -1,0 +1,12 @@
+apiVersion: iam.cnrm.cloud.google.com/v1beta1
+kind: IAMPolicyMember
+metadata:
+  name: prod-r01-c01-product-a-public-invoker
+  namespace: kcc-prod-r01-c01
+spec:
+  member: allUsers
+  role: roles/run.invoker
+  resourceRef:
+    apiVersion: run.cnrm.cloud.google.com/v1beta1
+    kind: RunService
+    name: prod-r01-c01-product-a

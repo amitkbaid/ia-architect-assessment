@@ -1,0 +1,8 @@
+---
+postgresql_primary_dns_project_id: ""  # noqa var-naming[no-role-prefix] -- accepted DNS contract
+postgresql_primary_dns_managed_zone: ""  # noqa var-naming[no-role-prefix] -- accepted DNS contract
+postgresql_primary_dns_name: ""  # noqa var-naming[no-role-prefix] -- accepted DNS contract
+postgresql_primary_dns_ttl: 30  # noqa var-naming[no-role-prefix] -- accepted DNS contract
+postgresql_primary_endpoint_address: ""
+postgresql_primary_endpoint_confirmation: ""
+postgresql_primary_endpoint_expected_confirmation: ""

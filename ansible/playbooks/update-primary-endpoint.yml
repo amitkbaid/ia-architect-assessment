@@ -1,0 +1,63 @@
+---
+- name: Discover the current PostgreSQL writer
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate exact managed-instance identity
+      ansible.builtin.assert:
+        that:
+          - postgresql_node_id | default('') == inventory_hostname
+
+    - name: Inspect the failover fence before live-role discovery
+      ansible.builtin.stat:
+        path: "{{ postgresql_data_mount }}/.platform-fenced"
+      register: postgresql_endpoint_fence
+
+    - name: Query PostgreSQL recovery state
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_endpoint_recovery_state
+      changed_when: false
+      when: not postgresql_endpoint_fence.stat.exists
+
+    - name: Group nodes by discovered live role
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_live_{{ 'replica'
+          if postgresql_endpoint_recovery_state.stdout | trim == 't' else 'primary' }}
+      when: not postgresql_endpoint_fence.stat.exists
+
+    - name: Group an intentionally fenced former primary
+      ansible.builtin.group_by:
+        key: postgresql_live_fenced
+      when: postgresql_endpoint_fence.stat.exists
+
+    - name: Require exactly one writer and one safe non-writer
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql', []) | length == 2
+          - groups.get('postgresql_live_primary', []) | length == 1
+          - >-
+            (groups.get('postgresql_live_replica', []) | length) +
+            (groups.get('postgresql_live_fenced', []) | length) == 1
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Point the stable endpoint at the discovered writer
+  hosts: postgresql_live_primary
+  become: false
+  gather_facts: false
+  serial: 1
+  vars:
+    postgresql_primary_endpoint_address: "{{ ansible_host }}"
+    postgresql_primary_endpoint_expected_confirmation: >-
+      UPDATE-ENDPOINT:{{ postgresql_db_cluster }}:{{ postgresql_node_id }}
+  roles:
+    - role: postgresql_primary_endpoint

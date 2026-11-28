@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - project.yaml
+  - karpenter-crd-appset.yaml
+  - karpenter-controller-appset.yaml
+  - karpenter-capacity-appset.yaml
+  - external-dns-application.yaml
+  - workload-external-dns-appset.yaml
+  - mesh-applications.yaml
+  - runner-applications.yaml
+  - edge-applications.yaml

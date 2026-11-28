@@ -1,0 +1,8 @@
+placement:
+  cell: cell-01
+  clusterId: prod-r01-c01-gke-01
+
+configuration:
+  data:
+    CELL_ID: cell-01
+

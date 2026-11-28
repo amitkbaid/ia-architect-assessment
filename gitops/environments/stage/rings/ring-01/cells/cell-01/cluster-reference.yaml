@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-ref-stage-r01-c01-gke-01
+  namespace: argocd
+  labels: {platform.example.com/environment: stage, platform.example.com/ring: ring-01, platform.example.com/cell: cell-01, platform.example.com/cluster-id: stage-r01-c01-gke-01}
+data: {name: stage-r01-c01-gke-01, project_id: example-stage, region: us-central1}

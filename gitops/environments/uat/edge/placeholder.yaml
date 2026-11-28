@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: uat-edge-on-demand, namespace: kcc-edge-uat}
+data: {status: "UAT customer host cohorts are instantiated on demand."}

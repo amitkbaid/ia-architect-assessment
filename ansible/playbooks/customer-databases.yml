@@ -1,0 +1,39 @@
+---
+- name: Discover the writable PostgreSQL node
+  hosts: postgresql
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Query PostgreSQL recovery state
+      ansible.builtin.command:
+        cmd: >-
+          /usr/lib/postgresql/{{ postgresql_major_version }}/bin/psql
+          --no-align --tuples-only --dbname=postgres
+          --command=SELECT\ pg_is_in_recovery\(\)\;
+      become: true
+      become_user: postgres
+      register: postgresql_customer_recovery_state
+      changed_when: false
+
+    - name: Group the current writable primary
+      ansible.builtin.group_by:
+        key: >-
+          postgresql_live_{{ 'replica'
+          if postgresql_customer_recovery_state.stdout | trim == 't' else 'primary' }}
+
+    - name: Refuse customer changes when the cluster has no single primary
+      ansible.builtin.assert:
+        that:
+          - groups.get('postgresql_live_primary', []) | length == 1
+        fail_msg: Customer database management requires exactly one discovered primary.
+      run_once: true  # noqa run-once[task] -- coordinator validates the aggregate group once
+      delegate_to: localhost
+      become: false
+
+- name: Manage customer databases only on the discovered primary
+  hosts: postgresql_live_primary
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: postgresql_customer_databases

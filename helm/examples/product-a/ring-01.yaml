@@ -1,0 +1,7 @@
+placement:
+  ring: ring-01
+
+configuration:
+  data:
+    DEPLOYMENT_RING: ring-01
+

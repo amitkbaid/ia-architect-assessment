@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "placement",
+    "release",
+    "image",
+    "replicaCount",
+    "serviceAccount",
+    "service",
+    "configuration",
+    "secretReference",
+    "database",
+    "resources",
+    "scheduling",
+    "autoscaling",
+    "podDisruptionBudget",
+    "monitoring",
+    "migration"
+  ],
+  "properties": {
+    "platform-library": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "global": {"type": "object", "additionalProperties": false}
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment", "ring", "cell", "clusterId", "customer", "product"],
+      "properties": {
+        "environment": {"type": "string", "enum": ["dev", "stage", "uat", "prod"]},
+        "ring": {"$ref": "#/definitions/dnsLabel"},
+        "cell": {"$ref": "#/definitions/dnsLabel"},
+        "clusterId": {"$ref": "#/definitions/dnsLabel"},
+        "customer": {"$ref": "#/definitions/dnsLabel"},
+        "product": {"$ref": "#/definitions/dnsLabel"}
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"}
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1, "pattern": "^[^@[:space:]]+$"},
+        "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "pullPolicy": {"type": "string", "enum": ["IfNotPresent", "Always", "Never"]}
+      }
+    },
+    "replicaCount": {"type": "integer", "minimum": 1, "maximum": 100},
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create", "name", "annotations"],
+      "properties": {
+        "create": {"type": "boolean"},
+        "name": {"type": "string", "maxLength": 63},
+        "annotations": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "targetPort"],
+      "properties": {
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "targetPort": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "mountPath", "data"],
+      "properties": {
+        "version": {"type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+        "mountPath": {"type": "string", "pattern": "^/"},
+        "data": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "secretReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mountPath"],
+      "properties": {
+        "name": {"$ref": "#/definitions/dnsLabel"},
+        "mountPath": {"type": "string", "pattern": "^/"}
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "secretRef"],
+      "properties": {
+        "schema": {"type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$"},
+        "secretRef": {"$ref": "#/definitions/dnsLabel"}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {"$ref": "#/definitions/resources"},
+        "limits": {"$ref": "#/definitions/resources"}
+      }
+    },
+    "scheduling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capacityClass", "topologySpread"],
+      "properties": {
+        "capacityClass": {"type": "string", "enum": ["application"]},
+        "topologySpread": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "maxSkew"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "maxSkew": {"type": "integer", "minimum": 1, "maximum": 10}
+          }
+        }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "minReplicas", "maxReplicas", "targetCPUUtilizationPercentage"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minReplicas": {"type": "integer", "minimum": 1, "maximum": 100},
+        "maxReplicas": {"type": "integer", "minimum": 1, "maximum": 500},
+        "targetCPUUtilizationPercentage": {"type": "integer", "minimum": 1, "maximum": 100}
+      }
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "maxUnavailable"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "maxUnavailable": {"type": "integer", "minimum": 0}
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serviceMonitor"],
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "interval", "path"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h)$"},
+            "path": {"type": "string", "pattern": "^/"}
+          }
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "serviceAccountName", "command", "args"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "serviceAccountName": {"$ref": "#/definitions/dnsLabel"},
+        "command": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "args": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "definitions": {
+    "dnsLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$"
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu": {"type": "string", "minLength": 1},
+        "memory": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

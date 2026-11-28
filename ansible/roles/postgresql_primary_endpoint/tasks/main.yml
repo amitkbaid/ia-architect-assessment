@@ -1,0 +1,125 @@
+---
+- name: Validate stable PostgreSQL primary endpoint inputs
+  ansible.builtin.assert:
+    that:
+      - postgresql_primary_dns_project_id is match('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')
+      - postgresql_primary_dns_managed_zone is match('^[a-z][a-z0-9-]{0,61}[a-z0-9]$')
+      - postgresql_primary_dns_name is match('^([a-z0-9][a-z0-9-]*[.])+[a-z]{2,}[.]$')
+      - postgresql_primary_dns_ttl | int >= 30
+      - postgresql_primary_dns_ttl | int <= 300
+      - postgresql_primary_endpoint_address | platform_valid_ipv4_address
+      - postgresql_primary_endpoint_expected_confirmation | length > 0
+      - postgresql_primary_endpoint_confirmation == postgresql_primary_endpoint_expected_confirmation
+    fail_msg: >-
+      Refusing to update the primary endpoint without an absolute FQDN,
+      managed-zone/project inputs, one IPv4 address, and the exact confirmation.
+
+- name: Verify gcloud is available on the protected runner
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - version
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: List the current primary endpoint for operator evidence
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - dns
+      - record-sets
+      - list
+      - "--name={{ postgresql_primary_dns_name }}"
+      - --type=A
+      - "--zone={{ postgresql_primary_dns_managed_zone }}"
+      - "--project={{ postgresql_primary_dns_project_id }}"
+      - --format=json
+  delegate_to: localhost
+  become: false
+  register: postgresql_primary_endpoint_before
+  changed_when: false
+
+- name: Decode and validate the current primary endpoint result
+  ansible.builtin.set_fact:
+    postgresql_primary_endpoint_before_records: >-
+      {{ postgresql_primary_endpoint_before.stdout | from_json }}
+
+- name: Refuse ambiguous duplicate primary endpoint records
+  ansible.builtin.assert:
+    that:
+      - postgresql_primary_endpoint_before_records | length <= 1
+
+- name: Create the stable primary endpoint when it does not exist
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - dns
+      - record-sets
+      - create
+      - "{{ postgresql_primary_dns_name }}"
+      - --type=A
+      - "--ttl={{ postgresql_primary_dns_ttl }}"
+      - "--rrdatas={{ postgresql_primary_endpoint_address }}"
+      - "--zone={{ postgresql_primary_dns_managed_zone }}"
+      - "--project={{ postgresql_primary_dns_project_id }}"
+      - --quiet
+  delegate_to: localhost
+  become: false
+  changed_when: true
+  when: postgresql_primary_endpoint_before_records | length == 0
+
+- name: Update the existing stable primary endpoint to the verified writer
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - dns
+      - record-sets
+      - update
+      - "{{ postgresql_primary_dns_name }}"
+      - --type=A
+      - "--ttl={{ postgresql_primary_dns_ttl }}"
+      - "--rrdatas={{ postgresql_primary_endpoint_address }}"
+      - "--zone={{ postgresql_primary_dns_managed_zone }}"
+      - "--project={{ postgresql_primary_dns_project_id }}"
+      - --quiet
+  delegate_to: localhost
+  become: false
+  changed_when: true
+  when:
+    - postgresql_primary_endpoint_before_records | length == 1
+    - >-
+      postgresql_primary_endpoint_before_records[0].rrdatas !=
+      [postgresql_primary_endpoint_address] or
+      postgresql_primary_endpoint_before_records[0].ttl | int != postgresql_primary_dns_ttl | int
+
+- name: Read back the stable primary endpoint
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - dns
+      - record-sets
+      - list
+      - "--name={{ postgresql_primary_dns_name }}"
+      - --type=A
+      - "--zone={{ postgresql_primary_dns_managed_zone }}"
+      - "--project={{ postgresql_primary_dns_project_id }}"
+      - --format=json
+  delegate_to: localhost
+  become: false
+  register: postgresql_primary_endpoint_after
+  changed_when: false
+
+- name: Verify the stable endpoint resolves to the selected writer address
+  ansible.builtin.assert:
+    that:
+      - (postgresql_primary_endpoint_after.stdout | from_json) | length == 1
+      - >-
+        (postgresql_primary_endpoint_after.stdout | from_json)[0].rrdatas ==
+        [postgresql_primary_endpoint_address]
+      - >-
+        (postgresql_primary_endpoint_after.stdout | from_json)[0].ttl | int ==
+        postgresql_primary_dns_ttl | int
+    fail_msg: >-
+      Cloud DNS did not return the promoted writer address. The database
+      promotion is not rolled back; repair and rerun endpoint-update immediately.

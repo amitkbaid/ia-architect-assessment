@@ -1,0 +1,14 @@
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: prod-product-wildcards
+  namespace: kcc-edge-prod
+  annotations:
+    platform.example.com/public-dns-project-id: REQUIRED_BY_APPLICATIONSET
+    platform.example.com/public-dns-zone: REQUIRED_BY_APPLICATIONSET
+spec:
+  endpoints:
+    - dnsName: REQUIRED_BY_APPLICATIONSET
+      recordType: A
+      recordTTL: 300
+      targets: [REQUIRED_BY_APPLICATIONSET]

@@ -1,0 +1,4 @@
+state_bucket_name      = "acme-platform-tfstate-example"
+region                 = "asia-south1"
+master_ipv4_cidr_block = "172.16.2.0/28"
+master_authorized_networks = [{ cidr_block = "203.0.113.10/32", display_name = "synthetic-ci-egress" }]

@@ -1,0 +1,5 @@
+---
+postgresql_service_name: platform-postgresql  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_port: 5432  # noqa var-naming[no-role-prefix] -- shared PostgreSQL contract
+postgresql_maintenance_action: reload
+postgresql_maintenance_timeout: 60

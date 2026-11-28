@@ -1,0 +1,5 @@
+# Build outputs contain environment-specific image identifiers and timestamps.
+**/packer-manifest.json
+**/packer-manifest.json.sha256
+**/output/
+

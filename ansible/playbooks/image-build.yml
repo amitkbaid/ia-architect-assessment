@@ -1,0 +1,29 @@
+---
+- name: Bake the PostgreSQL base image
+  hosts: all
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Reject runtime-only variables during image construction
+      ansible.builtin.assert:
+        that:
+          - query('ansible.builtin.varnames', '^postgresql_replication_password$') | length == 0
+          - query('ansible.builtin.varnames', '^postgresql_customer_databases$') | length == 0
+          - query('ansible.builtin.varnames', '^postgresql_primary_node_id$') | length == 0
+        fail_msg: >-
+          Runtime credentials, customer definitions, and node roles must not be
+          supplied to the immutable image build.
+
+    - name: Validate immutable image build inputs
+      ansible.builtin.assert:
+        that:
+          - postgresql_major_version | default(16) | string is match('^[0-9]+$')
+          - content_version | default('') | length > 0
+        fail_msg: content_version and a numeric PostgreSQL major version are required.
+
+  roles:
+    - role: base_hardening
+    - role: postgresql_packages
+    - role: image_agents
+    - role: image_marker

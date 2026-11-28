@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: prod-r04-c08-clusters, namespace: argocd}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: {platform.example.com/environment: prod, platform.example.com/ring: ring-04, platform.example.com/cell: cell-08, platform.example.com/role: workload}
+  template:
+    metadata: {name: 'cluster-control-{{.nameNormalized}}'}
+    spec:
+      project: platform
+      source: {repoURL: "https://github.com/example-org/multitenant-gcp-platform.git", targetRevision: main, path: 'gitops/environments/prod/rings/ring-04/cells/cell-08/clusters/{{index .metadata.labels "platform.example.com/cluster-id"}}'}
+      destination: {server: "https://kubernetes.default.svc", namespace: argocd}
+      syncPolicy: {automated: {prune: true, selfHeal: true}}

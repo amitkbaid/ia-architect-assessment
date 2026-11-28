@@ -1,0 +1,49 @@
+apiVersion: run.cnrm.cloud.google.com/v1beta1
+kind: RunService
+metadata:
+  name: prod-r01-c01-product-a
+  namespace: kcc-prod-r01-c01
+  annotations:
+    cnrm.cloud.google.com/project-id: REQUIRED_BY_APPLICATIONSET
+spec:
+  projectRef:
+    external: REQUIRED_BY_APPLICATIONSET
+  location: REQUIRED_BY_APPLICATIONSET
+  ingress: INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER
+  template:
+    revision: prod-r01-c01-product-a-v4-a2b2
+    serviceAccountRef:
+      external: REQUIRED_BY_APPLICATIONSET
+    maxInstanceRequestConcurrency: 40
+    scaling:
+      minInstanceCount: 1
+      maxInstanceCount: 20
+    containers:
+      - name: frontend
+        image: required.invalid/products/product-a-frontend@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        ports: [{name: http1, containerPort: 8080}]
+        env:
+          - name: CELL_BACKEND_BASE_URL
+            value: REQUIRED_BY_APPLICATIONSET
+          - name: TENANT_FROM_HOST_HEADER
+            value: "true"
+          - name: BACKEND_HOST_MODE
+            value: ORIGINAL_REQUEST_HOST
+        resources:
+          limits: {cpu: "1", memory: 512Mi}
+    vpcAccess:
+      egress: PRIVATE_RANGES_ONLY
+      networkInterfaces:
+        - networkRef:
+            external: REQUIRED_BY_APPLICATIONSET
+          subnetworkRef:
+            external: REQUIRED_BY_APPLICATIONSET
+  traffic:
+    - type: TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION
+      revision: prod-r01-c01-product-a-v3-a1b1
+      tag: v3
+      percent: 0
+    - type: TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION
+      revision: prod-r01-c01-product-a-v4-a2b2
+      tag: v4
+      percent: 100

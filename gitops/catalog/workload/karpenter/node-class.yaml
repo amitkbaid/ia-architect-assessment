@@ -1,0 +1,20 @@
+apiVersion: karpenter.k8s.gcp/v1alpha1
+kind: GCENodeClass
+metadata:
+  name: application
+spec:
+  serviceAccount: replaced-by-terraform-interface
+  imageSelectorTerms:
+    - family: ContainerOptimizedOS
+      channel: stable
+  networkConfig:
+    enablePrivateNodes: true
+    subnetwork: replaced-by-terraform-interface
+  subnetRangeNames:
+    - replaced-by-terraform-interface
+  disks:
+    - boot: true
+      category: pd-balanced
+      sizeGiB: 100
+  labels:
+    platform.example.com/managed-by: karpenter

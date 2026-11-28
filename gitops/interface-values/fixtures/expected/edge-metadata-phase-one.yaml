@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-ref-prod-r01-c01-gke-01
+  namespace: argocd
+  labels:
+    platform.example.com/environment: prod
+    platform.example.com/ring: ring-01
+    platform.example.com/cell: cell-01
+    platform.example.com/cluster-id: prod-r01-c01-gke-01
+    platform.example.com/role: workload
+    platform.example.com/edge-owner: 'true'
+    platform.example.com/edge-address-ready: 'false'
+  annotations:
+    platform.example.com/project-id: example-prod
+    platform.example.com/region: us-central1
+    platform.example.com/karpenter-controller-gsa: karpenter-controller@example-prod.iam.gserviceaccount.com
+    platform.example.com/karpenter-node-gsa: gke-bootstrap@example-prod.iam.gserviceaccount.com
+    platform.example.com/network: https://www.googleapis.com/compute/v1/projects/example-network-host/global/networks/platform-shared
+    platform.example.com/subnetwork: https://www.googleapis.com/compute/v1/projects/example-network-host/regions/us-central1/subnetworks/platform-shared-prod
+    platform.example.com/pod-range: prod-gke-pods
+    platform.example.com/cloud-run-runtime-gsa: cloud-run-runtime@example-prod.iam.gserviceaccount.com
+    platform.example.com/external-dns-gsa: external-dns@example-platform.iam.gserviceaccount.com
+    platform.example.com/public-dns-project-id: example-network-host
+    platform.example.com/public-dns-zone: product-public
+    platform.example.com/public-dns-suffix: example.com.
+    platform.example.com/private-dns-project-id: example-network-host
+    platform.example.com/private-dns-zone: platform-internal
+    platform.example.com/private-dns-suffix: internal.
+    platform.example.com/private-gateway-fqdn: mesh-gateway.cell-01.prod.internal.
+    platform.example.com/config-connector-gsa: gke-gitops@example-prod.iam.gserviceaccount.com
+    platform.example.com/config-connector-ksa: cnrm-system/cnrm-controller-manager
+    platform.example.com/edge-certificate-map-ref: projects/example-prod/locations/global/certificateMaps/prod-products-managed
+    platform.example.com/edge-product-a-wildcard: "*.product-a.example.com"
+data:
+  name: prod-r01-c01-gke-01
+  project_id: example-prod
+  region: us-central1
